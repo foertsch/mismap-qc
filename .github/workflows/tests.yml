@@ -18,7 +18,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # The weekly scheduled run tests on Linux only. GitHub's macOS runners
+        # are often short of capacity, and a job no runner picks up is
+        # cancelled, which marks the run (and the README badge) as failed with
+        # nothing wrong in the code. That happened on 2026-11-23 and
+        # 2026-11-30. Pull requests and pushes still run both systems.
+        os: ${{ github.event_name == 'schedule' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:

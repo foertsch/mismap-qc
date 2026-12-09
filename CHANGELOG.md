@@ -6,6 +6,14 @@ All notable changes to mismap-qc. Format roughly follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The weekly scheduled CI run tests on Linux only.** GitHub's macOS runners
+  were twice too short of capacity to pick up its jobs (2026-11-23 and
+  2026-11-30). Unclaimed jobs are cancelled, which marked the whole run, and the
+  README's test badge, as failed while every job that ran passed. Pull requests
+  and pushes to `main` still test on Linux and macOS.
+
 ### Fixed
 
 - **Batch-test q-values are now Benjamini-Hochberg.** The per-feature batch test
