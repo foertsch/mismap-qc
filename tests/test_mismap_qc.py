@@ -1133,7 +1133,8 @@ def test_missing_mechanism_all_missing():
         index=[f"F{i}" for i in range(10)],
         columns=[f"S{i}" for i in range(5)],
     )
-    fig, classification = missing_mechanism(df)
+    with pytest.warns(UserWarning, match="5 sample"):
+        fig, classification = missing_mechanism(df)
     assert isinstance(fig, plt.Figure)
     # All features have no observations -> all INSUFFICIENT
     assert (classification["mechanism"] == "INSUFFICIENT").all()
