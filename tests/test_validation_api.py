@@ -368,6 +368,16 @@ def test_to_json_writes_null_for_nan_and_native_numbers():
     assert parsed["runorder_trend"] == {"slope": 0.25, "n": 5, "ok": True}
 
 
+def test_to_json_writes_null_for_missing_markers_and_text_for_other_objects():
+    report = MismapReport(
+        n_features=1, n_samples=1,
+        runorder_trend={"na": pd.NA, "nat": pd.NaT, "when": pd.Timestamp("2026-12-09")},
+    )
+    parsed = _strict_loads(report.to_json())
+    assert parsed["runorder_trend"] == {"na": None, "nat": None,
+                                        "when": "2026-12-09 00:00:00"}
+
+
 def test_to_json_file_is_utf8(tmp_path):
     df = _make_df(n_samples=4)
     df.columns = ["Größe_1", "s2", "s3", "s4"]
