@@ -349,6 +349,24 @@ def test_mnar_is_detected_once_significance_is_reachable():
     assert row["p_value"] == pytest.approx(1 / 35)
 
 
+def test_one_sample_with_no_detections_does_not_blank_the_mechanism_test():
+    """A sample with nothing detected has no mean abundance. It used to put a NaN
+    into every feature's Mann-Whitney test and turn every call INSUFFICIENT. It is
+    now left out of the test, with a warning, so the four-against-three design
+    above still reaches MNAR at p = 1/35. missing_rate still counts it."""
+    sample_means = [10, 20, 30, 40, 50, 60, 70]
+    df = pd.DataFrame(np.tile(np.array(sample_means + [0], dtype=float), (2, 1)),
+                      index=["f", "other"],
+                      columns=[f"s{j}" for j in range(8)])
+    df.loc["f", ["s0", "s1", "s2"]] = nan
+    df["s7"] = nan  # the failed sample
+    with pytest.warns(UserWarning, match="1 sample"):
+        row = qc(df).feature_mechanism.set_index("feature").loc["f"]
+    assert row["mechanism"] == "MNAR"
+    assert row["p_value"] == pytest.approx(1 / 35)
+    assert row["missing_rate"] == pytest.approx(4 / 8)
+
+
 def test_stricter_alpha_marks_more_designs_insufficient():
     """Four against four reaches 1/70 = 0.014: significant at alpha 0.05, but
     unreachable at alpha 0.01, where it becomes INSUFFICIENT."""

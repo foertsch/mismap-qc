@@ -605,6 +605,11 @@ def qc(
     >>> report = qc(df, thresholds={"min_sample_completeness": 0.6})
 """
     n_features, n_samples = df.shape
+    if n_features == 0 or n_samples == 0:
+        raise ValueError(
+            f"qc() needs at least one feature and one sample; got a "
+            f"{n_features} x {n_samples} DataFrame."
+        )
     _, groups = _resolve_group_labels(df, group_level)
 
     sample_missing_rate = None

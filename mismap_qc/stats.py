@@ -5,6 +5,7 @@ None of these produce figures. Each operates on a features x samples DataFrame
 """
 from __future__ import annotations
 
+import warnings
 from math import comb
 
 import numpy as np
@@ -135,18 +136,33 @@ def _classify_mechanism(df: pd.DataFrame, *, min_present: int = 3, alpha: float 
     cannot. With a tied sample mean scipy switches from the exact test to an
     approximation, which reports p = 0.038 for three against three.
 
+    Samples with no detections at all have no mean abundance to rank, and one
+    of them would put a NaN into every feature's test. They are left out of the
+    test, with a warning saying how many. ``missing_rate`` still counts every
+    sample.
+
     Returns DataFrame: feature, mechanism, missing_rate, mean_abundance, p_value.
     """
     from scipy import stats
 
     sample_mean = df.mean(axis=0, skipna=True).values
+    testable = ~np.isnan(sample_mean)
+    n_empty = int((~testable).sum())
+    if n_empty:
+        warnings.warn(
+            f"{n_empty} sample(s) have no detected values and were left out of "
+            "the missingness-mechanism test.",
+            UserWarning,
+            stacklevel=2,
+        )
     rows = []
     for feature, vals in df.iterrows():
-        present_mask = vals.notna().values
+        detected = vals.notna().values
+        missing_rate = 1.0 - (int(detected.sum()) / len(vals))
+        mean_abundance = float(np.nanmean(vals)) if detected.any() else np.nan
+        present_mask = detected[testable]
         n_present = int(present_mask.sum())
-        n_total = len(vals)
-        missing_rate = 1.0 - (n_present / n_total)
-        mean_abundance = float(np.nanmean(vals)) if n_present else np.nan
+        n_total = len(present_mask)
         n_absent = n_total - n_present
         if n_present < min_present or n_absent < min_present:
             rows.append((feature, "INSUFFICIENT", missing_rate, mean_abundance, np.nan))
@@ -155,8 +171,8 @@ def _classify_mechanism(df: pd.DataFrame, *, min_present: int = 3, alpha: float 
             # The most extreme possible outcome still cannot reach alpha.
             rows.append((feature, "INSUFFICIENT", missing_rate, mean_abundance, np.nan))
             continue
-        present_means = sample_mean[present_mask]
-        absent_means = sample_mean[~present_mask]
+        present_means = sample_mean[testable][present_mask]
+        absent_means = sample_mean[testable][~present_mask]
         try:
             _, p = stats.mannwhitneyu(
                 present_means, absent_means, alternative="greater"
@@ -176,7 +192,9 @@ def _classify_mechanism(df: pd.DataFrame, *, min_present: int = 3, alpha: float 
 
 def _top_codropouts(df: pd.DataFrame, *, top_n: int = 20) -> pd.DataFrame:
     """Top co-missing feature pairs by fraction-of-samples-co-missing."""
-    M = df.isna().astype(np.int8).values
+    # int64, not int8: the matrix product below counts samples, and int8 wraps
+    # past 127 (130 of 150 co-missing came out as -0.84)
+    M = df.isna().astype(np.int64).values
     has_missing = M.sum(axis=1) > 0
     if has_missing.sum() < 2:
         return pd.DataFrame(columns=["feature_a", "feature_b", "comissingness"])
@@ -262,10 +280,15 @@ def _runorder_trend(sample_missing_rate, run_order):
     if len(x) < 3 or np.std(x) == 0:
         return None
     slope, intercept = np.polyfit(x, y, 1)
-    try:
-        r, p = stats.pearsonr(x, y)
-    except ValueError:
+    if np.std(y) == 0:
+        # every sample equally complete: no trend, and the correlation is
+        # undefined (scipy warns and returns NaN)
         r, p = 0.0, 1.0
+    else:
+        try:
+            r, p = stats.pearsonr(x, y)
+        except ValueError:
+            r, p = 0.0, 1.0
     return {
         "slope": float(slope),
         "intercept": float(intercept),
@@ -279,7 +302,8 @@ def _comissing_matrix(df: pd.DataFrame, *, top_n: int = 50) -> pd.DataFrame:
     Cell (i, j) = fraction of samples where both features i and j are missing.
     Diagonal = per-feature missingness rate.
     """
-    M = df.isna().astype(np.int8).values
+    # int64, not int8: see _top_codropouts
+    M = df.isna().astype(np.int64).values
     if M.shape[0] == 0 or M.shape[1] == 0:
         return pd.DataFrame()
     miss_per_feature = M.sum(axis=1)

@@ -280,7 +280,8 @@ def test_qc_all_missing():
         index=[f"F{i}" for i in range(10)],
         columns=[f"S{i}" for i in range(5)],
     )
-    report = qc(df)
+    with pytest.warns(UserWarning, match="5 sample"):
+        report = qc(df)
     assert isinstance(report, MismapReport)
     # All samples have 100% missing
     assert (report.sample_missing_rate == 1.0).all()
@@ -502,3 +503,44 @@ def test_runorder_trend_falls_back_when_pearsonr_rejects(monkeypatch):
     trend = _runorder_trend(pd.Series([0.1, 0.2, 0.3, 0.4]), [1, 2, 3, 4])
     assert trend["r"] == 0.0 and trend["p"] == 1.0
     assert trend["slope"] == pytest.approx(0.1)
+
+
+# ── stats edge cases from the pyOpenSci review (#39) ─────────────────────────
+
+
+@pytest.mark.parametrize("n_samples, n_co", [(150, 130), (128, 128), (300, 256)])
+def test_comissingness_correct_past_127_samples(n_samples, n_co):
+    """The co-missing count is a matrix product of the missingness mask. As int8
+    it wrapped at 128: 130 of 150 came out as -0.84, 256 of 300 as 0."""
+    from mismap_qc import comissing_heatmap
+    from mismap_qc.stats import _comissing_matrix, _top_codropouts
+
+    df = pd.DataFrame(np.ones((2, n_samples)), index=["A", "B"])
+    df.iloc[:, :n_co] = np.nan
+    expected = n_co / n_samples
+    assert _comissing_matrix(df, top_n=2).loc["A", "B"] == pytest.approx(expected)
+    assert _top_codropouts(df).loc[0, "comissingness"] == pytest.approx(expected)
+    _, table = comissing_heatmap(df, return_data=True)
+    pair = table[(table.feature_a == "A") & (table.feature_b == "B")]
+    assert pair["comissingness"].iloc[0] == pytest.approx(expected)
+    import matplotlib.pyplot as plt
+    plt.close("all")
+
+
+@pytest.mark.parametrize("shape", [(5, 0), (0, 5), (0, 0)])
+def test_qc_rejects_empty_input(shape):
+    """An empty frame is a clear error, not a ZeroDivisionError deep in a check."""
+    with pytest.raises(ValueError, match="at least one feature and one sample"):
+        qc(pd.DataFrame(np.empty(shape)))
+
+
+def test_runorder_trend_constant_missingness_is_no_trend():
+    """Equal missingness in every sample: no trend (r = 0, p = 1), and no SciPy
+    ConstantInputWarning passed on to the caller."""
+    from mismap_qc.stats import _runorder_trend
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        trend = _runorder_trend(pd.Series([0.2] * 5), [1, 2, 3, 4, 5])
+    assert trend["r"] == 0.0 and trend["p"] == 1.0
+    assert trend["slope"] == pytest.approx(0.0, abs=1e-12)

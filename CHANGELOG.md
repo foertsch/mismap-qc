@@ -16,6 +16,20 @@ All notable changes to mismap-qc. Format roughly follows
 
 ### Fixed
 
+- **Co-missingness was wrong past 127 samples.** `_comissing_matrix()` and
+  `_top_codropouts()` counted co-missing samples in `int8`, which wraps at 128:
+  two features missing together in 130 of 150 samples came out as -0.84
+  instead of 0.867. This reached `comissing_heatmap()` and the co-dropout table
+  in `qc()`. Counts are now `int64`.
+- **One sample with no detections blanked the mechanism check.** Its mean
+  abundance is NaN, and that NaN went into every feature's Mann-Whitney test,
+  so every feature came out INSUFFICIENT. Such samples are now left out of the
+  test, with a `UserWarning` saying how many. `missing_rate` still counts them.
+  Results change only for data with an empty sample.
+- `qc()` on a DataFrame with no rows or no columns raises a clear `ValueError`
+  instead of `ZeroDivisionError`.
+- The run-order trend reports r = 0 and p = 1 when every sample is equally
+  complete, instead of NaN with a SciPy warning.
 - **Batch-test q-values are now Benjamini-Hochberg.** The per-feature batch test
   (`qc(..., group_level=..., checks=("batch",))`, `report.batch_test`) computed
   `p * m / rank` without the running minimum from the largest rank down. The
