@@ -38,6 +38,13 @@ All notable changes to mismap-qc. Format roughly follows
   Code that relied on the silent skip now raises. The message shows the change
   to make.
 
+- **`qc(feature_type=...)` now does something** ([#40](https://github.com/foertsch/mismap-qc/issues/40)).
+  It was documented but never read. The report stores it as
+  `MismapReport.feature_type` (also in `to_dict()` and `to_json()`), and
+  `summary()`, `repr()`, `to_html()` and the rule details name features with it:
+  "412 MNAR proteins", "worst genes: ...". The default is still `"PROT"`, so a
+  report built without it now says "proteins" where it said "features".
+
 - **The weekly scheduled CI run tests on Linux only.** GitHub's macOS runners
   were twice too short of capacity to pick up its jobs (2026-11-23 and
   2026-11-30). Unclaimed jobs are cancelled, which marked the whole run, and the
@@ -60,6 +67,16 @@ All notable changes to mismap-qc. Format roughly follows
   instead of `ZeroDivisionError`.
 - The run-order trend reports r = 0 and p = 1 when every sample is equally
   complete, instead of NaN with a SciPy warning.
+- **`MismapReport.to_json()` writes strict JSON** ([#40](https://github.com/foertsch/mismap-qc/issues/40)).
+  It failed on MultiIndex columns, because their tuple keys are not valid JSON
+  keys, and wrote bare `NaN`, which strict parsers reject. Tuple keys now become
+  `"group/sample"` strings, NaN and infinity become `null`, and numpy integers
+  and booleans are numbers and booleans again instead of strings. Files are
+  written as UTF-8 with non-ASCII names kept as they are.
+- **`MismapReport.to_html()` escapes names** ([#40](https://github.com/foertsch/mismap-qc/issues/40)).
+  Sample, feature and group names in the rule details were written into the HTML
+  as they were, so a name with `<` or `&` broke the table. They are escaped now.
+  With `path=`, the file is written as UTF-8 and declares its charset.
 - **Batch-test q-values are now Benjamini-Hochberg.** The per-feature batch test
   (`qc(..., group_level=..., checks=("batch",))`, `report.batch_test`) computed
   `p * m / rank` without the running minimum from the largest rank down. The

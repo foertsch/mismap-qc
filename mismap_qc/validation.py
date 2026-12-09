@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import difflib as _difflib
+import html as _html
 import json as _json
+import math as _math
 import warnings as _warnings
 from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 import pandas as pd
 
-from ._core import _stacklevel_outside_package
+from ._core import _get_feature_labels, _stacklevel_outside_package
 from .stats import (
     _batch_missing_test,
     _classify_mechanism,
@@ -47,6 +49,30 @@ _RULE_DEFAULT_SEVERITY = {
     "max_runorder_slope": "warning",
 }
 
+def _json_key(key) -> str:
+    """A JSON object key: MultiIndex tuples become 'group/sample'."""
+    if isinstance(key, tuple):
+        return "/".join(str(part) for part in key)
+    return key if isinstance(key, str) else str(key)
+
+
+def _jsonable(x):
+    """Turn to_dict() output into values strict JSON accepts."""
+    if isinstance(x, dict):
+        return {_json_key(k): _jsonable(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_jsonable(v) for v in x]
+    if isinstance(x, np.generic):
+        x = x.item()
+    if isinstance(x, float):
+        return x if _math.isfinite(x) else None
+    if x is None or isinstance(x, (str, int, bool)):
+        return x
+    if x is pd.NA or x is pd.NaT:
+        return None
+    return str(x)
+
+
 @dataclass(frozen=True)
 class MismapReport:
     """Immutable snapshot of a QC analysis. Built by qc()."""
@@ -55,6 +81,7 @@ class MismapReport:
     n_features: int
     n_samples: int
     group_level: object = None  # int | str | None; object to keep dataclass simple
+    feature_type: str = "PROT"  # "PROT" | "GENE" | "PEPTIDE"; labels the report's text
 
     # Per-sample
     sample_missing_rate: pd.Series | None = None
@@ -81,6 +108,10 @@ class MismapReport:
     checks_run: tuple | None = None
 
     # --- computed properties -------------------------------------------------
+    @property
+    def _labels(self) -> dict:
+        return _get_feature_labels(self.feature_type)
+
     @property
     def errors(self):
         return tuple(r for r in self.results if r.severity == "error" and not r.passed)
@@ -127,6 +158,7 @@ class MismapReport:
             "n_features": self.n_features,
             "n_samples": self.n_samples,
             "group_level": self.group_level,
+            "feature_type": self.feature_type,
             "sample_missing_rate": _serialize(self.sample_missing_rate),
             "sample_outliers": _serialize(self.sample_outliers),
             "feature_detection_rate": _serialize(self.feature_detection_rate),
@@ -141,16 +173,32 @@ class MismapReport:
         }
 
     def to_json(self, path: str | None = None, indent: int = 2) -> str:
-        text = _json.dumps(self.to_dict(), default=str, indent=indent)
+        """The report as strict JSON, optionally written to ``path`` as UTF-8.
+
+        MultiIndex keys become ``"group/sample"`` strings, NaN and infinity
+        become ``null``, and numpy numbers become plain JSON numbers.
+        """
+        text = _json.dumps(
+            _jsonable(self.to_dict()), indent=indent, allow_nan=False, ensure_ascii=False
+        )
         if path is not None:
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         return text
 
     def to_html(self, path: str | None = None) -> str:
+        """The verdict and rule table as an HTML fragment.
+
+        Names in the rule details are escaped. With ``path``, the fragment is
+        written as a UTF-8 page that declares its charset.
+        """
+        esc = _html.escape
         verdict = "PASSED" if self.passed else "FAILED"
         rows = [
-            f"<h3>MismapReport ({self.n_features} features &times; {self.n_samples} samples)</h3>",
+            (
+                f"<h3>MismapReport ({self.n_features} {esc(self._labels['plural'])} "
+                f"&times; {self.n_samples} samples)</h3>"
+            ),
             f"<p><b>Verdict:</b> {verdict}</p>",
         ]
         if self.results:
@@ -162,16 +210,16 @@ class MismapReport:
             )
             for r in self.results:
                 rows.append(
-                    f"<tr><td>{r.rule}</td><td>{r.severity}</td>"
+                    f"<tr><td>{esc(str(r.rule))}</td><td>{esc(str(r.severity))}</td>"
                     f"<td>{'&check;' if r.passed else '&cross;'}</td>"
-                    f"<td>{r.threshold}</td><td>{r.actual:.4g}</td>"
-                    f"<td>{r.detail}</td></tr>"
+                    f"<td>{esc(str(r.threshold))}</td><td>{r.actual:.4g}</td>"
+                    f"<td>{esc(str(r.detail))}</td></tr>"
                 )
             rows.append("</table>")
         html = "\n".join(rows)
         if path is not None:
-            with open(path, "w") as f:
-                f.write(html)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('<!DOCTYPE html>\n<meta charset="utf-8">\n' + html + "\n")
         return html
 
     # --- string repr --------------------------------------------------------
@@ -187,7 +235,7 @@ class MismapReport:
         mnar_str = "?"
         if self.feature_mechanism is not None and "mechanism" in self.feature_mechanism.columns:
             n_mnar = int((self.feature_mechanism["mechanism"] == "MNAR").sum())
-            mnar_str = f"{n_mnar} MNAR features"
+            mnar_str = f"{n_mnar} MNAR {self._labels['plural']}"
         else:
             mnar_str = "mechanism not run"
         return (
@@ -200,7 +248,9 @@ class MismapReport:
 
     def summary(self) -> str:
         lines = ["MismapReport", "============"]
-        lines.append(f"  Shape: {self.n_features} features x {self.n_samples} samples")
+        lines.append(
+            f"  Shape: {self.n_features} {self._labels['plural']} x {self.n_samples} samples"
+        )
         if self.group_level is not None:
             lines.append(f"  Group level: {self.group_level}")
 
@@ -232,7 +282,7 @@ class MismapReport:
         if self.feature_detection_rate is not None:
             d = self.feature_detection_rate
             lines.append("")
-            lines.append("  Feature detection")
+            lines.append(f"  {self._labels['cap_singular']} detection")
             n_full = int((d >= 0.9999).sum())
             pct_full = (d >= 0.9999).mean() * 100
             lines.append(f"    detected in all samples: {n_full} ({pct_full:.0f}%)")
@@ -574,7 +624,9 @@ def _rule_max_feature_missing_rate(report, threshold, severity):
     detail = ""
     if not passed:
         bad = miss[miss > threshold].sort_values(ascending=False).head(5)
-        detail = "worst features: " + ", ".join(f"{f} ({v:.2f})" for f, v in bad.items())
+        detail = f"worst {report._labels['plural']}: " + ", ".join(
+            f"{f} ({v:.2f})" for f, v in bad.items()
+        )
     return RuleResult(
         "max_feature_missing_rate", severity, passed, threshold, worst, detail
     )
@@ -644,7 +696,7 @@ def _rule_max_mnar_fraction(report, threshold, severity):
     n_mnar = int((testable == "MNAR").sum())
     frac = float(n_mnar / len(testable))
     passed = frac <= threshold
-    detail = f"{n_mnar} / {len(testable)} testable features"
+    detail = f"{n_mnar} / {len(testable)} testable {report._labels['plural']}"
     return RuleResult(
         "max_mnar_fraction", severity, passed, threshold, frac, detail
     )
@@ -756,7 +808,10 @@ def qc(
         flagged, as a fraction (0.10 means 10 percentage points). Stops a sample
         that is only trivially worse being flagged in a group that agrees closely.
     feature_type : str
-        "PROT" | "GENE" | "PEPTIDE". Used by downstream rendering.
+        "PROT" | "GENE" | "PEPTIDE". Stored on the report as ``feature_type`` and
+        used to name features in ``summary()``, ``repr()``, ``to_html()`` and
+        rule details ("proteins", "genes", "peptides"). Unknown values fall
+        back to "PROT", as in the plots.
     verbose : bool
         Print progress per check.
 
@@ -886,6 +941,7 @@ def qc(
         n_features=n_features,
         n_samples=n_samples,
         group_level=group_level,
+        feature_type=feature_type,
         sample_missing_rate=sample_missing_rate,
         sample_outliers=sample_outliers,
         feature_detection_rate=feature_detection_rate,

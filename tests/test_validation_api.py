@@ -307,7 +307,7 @@ def test_to_dict_keys():
     report = qc(_make_df())
     d = report.to_dict()
     expected = {
-        "n_features", "n_samples", "group_level",
+        "n_features", "n_samples", "group_level", "feature_type",
         "sample_missing_rate", "sample_outliers",
         "feature_detection_rate", "feature_mechanism", "feature_codropouts",
         "group_completeness", "batch_test", "runorder_trend",
@@ -339,6 +339,113 @@ def test_to_html_contains_verdict(tmp_path):
     out = tmp_path / "r.html"
     report.to_html(path=str(out))
     assert out.exists()
+
+
+def _strict_loads(text):
+    """json.loads that rejects NaN and Infinity, as strict parsers do."""
+    def _reject(token):
+        raise ValueError(f"non-standard JSON constant {token}")
+    return json.loads(text, parse_constant=_reject)
+
+
+def test_to_json_with_multiindex_columns_is_strict_json():
+    """Tuple keys from MultiIndex columns become 'group/sample' strings (#40)."""
+    report = qc(_make_multiindex_df(), group_level="condition")
+    parsed = _strict_loads(report.to_json())
+    assert "A/SA0" in parsed["sample_missing_rate"]
+    assert len(parsed["sample_missing_rate"]) == 20
+
+
+def test_to_json_writes_null_for_nan_and_native_numbers():
+    report = MismapReport(
+        n_features=3, n_samples=3,
+        sample_missing_rate=pd.Series([np.nan, 0.5, np.inf], index=["s1", "s2", "s3"]),
+        runorder_trend={"slope": np.float64(0.25), "n": np.int64(5), "ok": np.bool_(True)},
+    )
+    parsed = _strict_loads(report.to_json())
+    assert parsed["sample_missing_rate"] == {"s1": None, "s2": 0.5, "s3": None}
+    # default=str used to turn numpy integers and booleans into strings.
+    assert parsed["runorder_trend"] == {"slope": 0.25, "n": 5, "ok": True}
+
+
+def test_to_json_writes_null_for_missing_markers_and_text_for_other_objects():
+    report = MismapReport(
+        n_features=1, n_samples=1,
+        runorder_trend={"na": pd.NA, "nat": pd.NaT, "when": pd.Timestamp("2026-12-09")},
+    )
+    parsed = _strict_loads(report.to_json())
+    assert parsed["runorder_trend"] == {"na": None, "nat": None,
+                                        "when": "2026-12-09 00:00:00"}
+
+
+def test_to_json_file_is_utf8(tmp_path):
+    df = _make_df(n_samples=4)
+    df.columns = ["Größe_1", "s2", "s3", "s4"]
+    out = tmp_path / "r.json"
+    report = qc(df)
+    report.to_json(path=str(out))
+    assert "Größe_1" in out.read_bytes().decode("utf-8")
+    assert _strict_loads(out.read_text(encoding="utf-8")) == _strict_loads(report.to_json())
+
+
+def _report_naming(sample):
+    """A failing min_sample_completeness rule whose detail names `sample`."""
+    df = _make_df(n_samples=4)
+    df.iloc[:60, 0] = np.nan
+    df.columns = [sample, "s2", "s3", "s4"]
+    report = qc(df, thresholds={"min_sample_completeness": 0.9})
+    assert sample in report.results[0].detail
+    return report
+
+
+def test_to_html_escapes_names():
+    html = _report_naming("<script>alert('x')</script>&co").to_html()
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html and "&amp;co" in html
+
+
+def test_to_html_file_is_utf8_and_declares_it(tmp_path):
+    out = tmp_path / "r.html"
+    _report_naming("Größe_1").to_html(path=str(out))
+    text = out.read_bytes().decode("utf-8")
+    assert '<meta charset="utf-8">' in text
+    assert "Größe_1" in text
+
+
+# ── feature_type labels the report (#40) ─────────────────────────────────────
+
+
+def test_feature_type_is_stored_and_serialised():
+    report = qc(_make_df(), feature_type="GENE")
+    assert report.feature_type == "GENE"
+    assert report.to_dict()["feature_type"] == "GENE"
+    assert _strict_loads(report.to_json())["feature_type"] == "GENE"
+
+
+@pytest.mark.parametrize("feature_type, plural", [
+    ("GENE", "genes"), ("PEPTIDE", "peptides"), ("PROT", "proteins"),
+])
+def test_feature_type_labels_summary_repr_and_html(feature_type, plural):
+    report = qc(_make_df(), feature_type=feature_type,
+                thresholds={"min_sample_completeness": 0.1})
+    assert f"120 {plural} x 20 samples" in report.summary()
+    assert f"MNAR {plural}" in repr(report)
+    assert f"120 {plural} &times; 20 samples" in report.to_html()
+    assert "features" not in report.summary() + repr(report) + report.to_html()
+
+
+def test_feature_type_labels_rule_details():
+    df = _make_df()
+    df.iloc[:5, :15] = np.nan
+    with pytest.warns(MismapQCWarning, match="worst genes: "):
+        report = qc(df, feature_type="GENE", thresholds={"max_feature_missing_rate": 0.5})
+    (r,) = report.results
+    assert r.detail.startswith("worst genes: ")
+
+
+def test_default_feature_type_is_prot():
+    assert qc(_make_df()).feature_type == "PROT"
+    assert MismapReport(n_features=1, n_samples=1).feature_type == "PROT"
 
 
 # ── RuleResult dataclass ─────────────────────────────────────────────────────
