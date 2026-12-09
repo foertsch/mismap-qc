@@ -340,7 +340,8 @@ def _upset_intersections(
     group_min_frac: float = 0.5,
     min_size: int = 1,
     max_intersections: int = 50,
-) -> pd.DataFrame:
+    with_members: bool = False,
+):
     """Per-feature co-missingness intersections for missing_upset().
 
     Every feature with at least one missing value belongs to exactly one
@@ -362,12 +363,16 @@ def _upset_intersections(
         Intersections with fewer features than this are not plotted.
     max_intersections : int
         Only the largest this many intersections are plotted.
+    with_members : bool
+        Also return ``{rank: member tuple}``. The plot needs the set names as a
+        tuple; splitting ``members`` on "|" breaks names that contain "|".
 
     Returns
     -------
     DataFrame
         Columns [feature, members, n_features, rank, plotted]. ``members`` is the
-        pipe-joined set names, ``n_features`` the intersection size, ``rank`` its
+        pipe-joined set names (ambiguous if a set name itself contains "|"; use
+        ``with_members=True`` for the tuples), ``n_features`` the intersection size, ``rank`` its
         rank by size (1 = largest), and ``plotted`` whether it survives min_size
         and max_intersections. Rows outside the cap are still returned, so nothing
         is silently truncated.
@@ -375,7 +380,8 @@ def _upset_intersections(
     cols = ["feature", "members", "n_features", "rank", "plotted"]
     nulls = df.isna()
     if nulls.empty:
-        return pd.DataFrame(columns=cols)
+        empty = pd.DataFrame(columns=cols)
+        return (empty, {}) if with_members else empty
 
     if isinstance(by, str) and by == "sample":
         set_names = _upset_set_names(df)
@@ -399,7 +405,8 @@ def _upset_intersections(
         if members
     ]
     if not rows:
-        return pd.DataFrame(columns=cols)
+        empty = pd.DataFrame(columns=cols)
+        return (empty, {}) if with_members else empty
 
     sizes: dict[tuple, int] = {}
     for _, members in rows:
@@ -424,4 +431,7 @@ def _upset_intersections(
         ],
         columns=cols,
     )
-    return out.sort_values(["rank", "feature"], ignore_index=True)
+    out = out.sort_values(["rank", "feature"], ignore_index=True)
+    if with_members:
+        return out, {rank: members for members, rank in ranks.items()}
+    return out
