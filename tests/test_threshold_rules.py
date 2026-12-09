@@ -25,6 +25,7 @@ import pandas as pd
 import pytest
 
 from mismap_qc import qc
+from mismap_qc.validation import _RULE_DEFAULT_SEVERITY
 
 nan = np.nan
 ALL_CHECKS = ("completeness", "outliers", "mechanism", "codropouts", "batch", "runorder")
@@ -411,6 +412,30 @@ def test_hand_built_report_infers_which_checks_ran():
     assert _result(report, "min_sample_completeness", 0.6).actual == 0.5
     with pytest.raises(ValueError, match="'mechanism' check"):
         report.check({"max_mnar_fraction": 0.5})
+
+
+@pytest.mark.parametrize("rule", sorted(_RULE_DEFAULT_SEVERITY))
+def test_report_that_claims_a_check_but_lacks_its_result_skips_with_a_warning(rule):
+    """A hand-built report can say a check ran yet hold no result for it. The
+    rule is skipped and says why, rather than passing."""
+    from mismap_qc import MismapQCWarning, MismapReport
+
+    outliers = pd.DataFrame({"sample": ["s1"], "flagged": [False], "evaluable": [True],
+                             "robust_z": [0.0]})
+    report = MismapReport(n_features=4, n_samples=4, group_level="group",
+                          checks_run=ALL_CHECKS,
+                          sample_outliers=outliers if rule.endswith("per_group") else None)
+    with pytest.warns(MismapQCWarning, match=f"{rule} was not evaluated: "):
+        assert report.check({rule: 0.5}) == ()
+
+
+def test_check_with_no_thresholds_returns_nothing():
+    assert completeness_report().check({}) == ()
+
+
+def test_verbose_reports_the_batch_check(capsys):
+    qc(batch_data(), group_level="group", checks=("batch",), verbose=True)
+    assert "batch..." in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("checks, hint", [
