@@ -1,16 +1,15 @@
 """Validation API: MismapReport, qc(), assert_qc(), and the 11-rule registry."""
 from __future__ import annotations
 
+import difflib as _difflib
 import json as _json
-import os as _os
-import sys as _sys
-import types as _types
 import warnings as _warnings
 from dataclasses import asdict, dataclass, replace
 
-import numpy as np  # noqa: F401  (used by some rule evaluators via report fields)
+import numpy as np
 import pandas as pd
 
+from ._core import _stacklevel_outside_package
 from .stats import (
     _batch_missing_test,
     _classify_mechanism,
@@ -76,6 +75,11 @@ class MismapReport:
     # Threshold evaluation results
     results: tuple = ()  # tuple[RuleResult, ...]
 
+    # Checks that produced a result. None (a report built by hand) means "infer
+    # from which fields are set". report.check() uses it to tell a check that
+    # never ran (an error) from one whose data could not answer (a warning).
+    checks_run: tuple | None = None
+
     # --- computed properties -------------------------------------------------
     @property
     def errors(self):
@@ -95,7 +99,12 @@ class MismapReport:
 
     # --- no-raise threshold evaluation --------------------------------------
     def check(self, thresholds: dict, severity_overrides: dict | None = None):
-        """Re-evaluate thresholds against this report. Returns RuleResult tuple, does not raise."""
+        """Re-evaluate thresholds against this report and return the RuleResults.
+
+        Failing rules do not raise. A threshold for a check this report never ran
+        raises ValueError, because the rule cannot be evaluated from it; pass the
+        threshold to qc() instead.
+        """
         return _evaluate_thresholds(self, thresholds, severity_overrides, emit_warnings=False)
 
     def passes(self, thresholds: dict, severity_overrides: dict | None = None) -> bool:
@@ -128,6 +137,7 @@ class MismapReport:
             "runorder_trend": self.runorder_trend,
             "results": [asdict(r) for r in self.results],
             "passed": self.passed,
+            "checks_run": list(self.checks_run) if self.checks_run is not None else None,
         }
 
     def to_json(self, path: str | None = None, indent: int = 2) -> str:
@@ -289,30 +299,151 @@ _DEPRECATED_RULES = {
     ),
 }
 
-_PACKAGE_DIR = _os.path.dirname(_os.path.abspath(__file__))
+_ALL_CHECKS = ("completeness", "outliers", "mechanism", "codropouts", "batch", "runorder")
+_DEFAULT_CHECKS = ("completeness", "outliers", "mechanism", "codropouts")
 
+# rule -> (the check whose result it reads, the qc() inputs it needs)
+_RULE_REQUIRES = {
+    "min_sample_completeness": ("completeness", ()),
+    "min_sample_completeness_per_group": ("outliers", ("group_level",)),
+    "min_features_detected": ("completeness", ()),
+    "max_feature_missing_rate": ("completeness", ()),
+    "max_sample_outliers": ("outliers", ()),
+    "max_sample_outlier_zscore": ("outliers", ()),
+    "max_mnar_fraction": ("mechanism", ()),
+    "max_unclassified_fraction": ("mechanism", ()),
+    "min_group_completeness": ("completeness", ("group_level",)),
+    "max_batch_effect_features": ("batch", ("group_level",)),
+    "max_runorder_slope": ("runorder", ("run_order",)),
+}
 
-def _stacklevel_outside_package() -> int:
-    """stacklevel attributing a warning to the first caller outside mismap_qc.
-
-    Python hides DeprecationWarning by default unless it is attributed to
-    __main__. qc(), assert_qc(), report.check() and report.passes() reach the
-    rule evaluator through different numbers of internal frames, so a fixed
-    stacklevel would attribute some of them to mismap_qc's own code, and those
-    users would never see the warning.
-    """
-    frame: _types.FrameType | None = _sys._getframe(1)
-    level = 1
-    while frame is not None and _os.path.abspath(frame.f_code.co_filename).startswith(
-        _PACKAGE_DIR
-    ):
-        frame = frame.f_back
-        level += 1
-    return level
+# report field each check fills, to infer checks_run on a hand-built report
+_CHECK_FIELD = {
+    "completeness": "sample_missing_rate",
+    "outliers": "sample_outliers",
+    "mechanism": "feature_mechanism",
+    "codropouts": "feature_codropouts",
+    "batch": "batch_test",
+    "runorder": "runorder_trend",
+}
 
 
 class _SkipRule(Exception):
-    """Internal: raised when a rule cannot be evaluated (prerequisite check missing)."""
+    """Internal: the check ran, but the data cannot answer the rule. Carries why."""
+
+
+def _did_run(report, check):
+    if report.checks_run is not None:
+        return check in report.checks_run
+    return getattr(report, _CHECK_FIELD[check]) is not None
+
+
+def _validate_rule_names(thresholds, overrides):
+    unknown = set(thresholds) - set(_RULE_DEFAULT_SEVERITY)
+    if unknown:
+        raise ValueError(
+            f"Unknown threshold rule(s): {sorted(unknown)}. "
+            f"Known: {sorted(_RULE_DEFAULT_SEVERITY)}"
+        )
+    unknown_sev = set(overrides) - set(_RULE_DEFAULT_SEVERITY)
+    if unknown_sev:
+        raise ValueError(f"Unknown rule in severity_overrides: {sorted(unknown_sev)}")
+    for sev in overrides.values():
+        if sev not in ("error", "warning", "info"):
+            raise ValueError(
+                f"Severity must be 'error', 'warning', or 'info'; got {sev!r}"
+            )
+
+
+def _resolve_checks(checks, thresholds) -> tuple:
+    """The checks qc() runs: the defaults plus what the thresholds need, or
+    exactly the explicit list, which must then cover every threshold."""
+    needed: dict[str, list[str]] = {_RULE_REQUIRES[rule][0]: [] for rule in thresholds}
+    for rule in thresholds:
+        needed[_RULE_REQUIRES[rule][0]].append(rule)
+    if checks is None:
+        chosen = set(_DEFAULT_CHECKS) | set(needed)
+        return tuple(c for c in _ALL_CHECKS if c in chosen)
+
+    if isinstance(checks, str):
+        raise TypeError(
+            f"checks= must be a tuple of check names, not the string {checks!r}. "
+            f"Fix: checks=({checks!r},)"
+        )
+    unknown = [c for c in checks if c not in _ALL_CHECKS]
+    if unknown:
+        hints = []
+        for c in unknown:
+            close = _difflib.get_close_matches(str(c), _ALL_CHECKS, n=1)
+            hints.append(f"{c!r} (did you mean {close[0]!r}?)" if close else repr(c))
+        raise ValueError(
+            f"Unknown check(s) in checks=: {', '.join(hints)}. "
+            f"Available: {', '.join(_ALL_CHECKS)}."
+        )
+
+    missing = {check: rules for check, rules in needed.items() if check not in checks}
+    if missing:
+        fixed = tuple(c for c in _ALL_CHECKS if c in set(checks) | set(missing))
+        rules = [r for rs in missing.values() for r in rs]
+        lines = ["Some thresholds need checks that checks= leaves out:"]
+        for check, check_rules in missing.items():
+            for rule in check_rules:
+                lines.append(f"  - {rule} needs the {check!r} check")
+        lines += [
+            "",
+            (f"checks= was given as {tuple(checks)!r}, so these rules cannot be "
+             "evaluated. Fix it in one of three ways:"),
+            f"  - add the missing check(s): checks={fixed!r}",
+            ("  - leave checks= out; qc() then runs the default checks plus every "
+             "check your thresholds need"),
+            f"  - remove the threshold(s): {', '.join(rules)}",
+        ]
+        raise ValueError("\n".join(lines))
+    return tuple(checks)
+
+
+def _input_problems(thresholds, df, group_level, groups, run_order) -> list:
+    """One message per threshold whose qc() inputs are missing or unusable."""
+    n = df.shape[1]
+    problems = []
+    for rule in thresholds:
+        check, inputs = _RULE_REQUIRES[rule]
+        if "run_order" in inputs and run_order is None:
+            problems.append(
+                f"{rule} needs run_order=, one numeric value per sample in "
+                f"acquisition order ({n} values here). If the columns are already "
+                f"in acquisition order: run_order=range({n})"
+            )
+        if "group_level" in inputs and group_level is None:
+            if isinstance(df.columns, pd.MultiIndex):
+                names = [nm for nm in df.columns.names if nm is not None]
+                example = (f"group_level={names[0]!r}" if names
+                           else "group_level=0 (the level's position)")
+                problems.append(
+                    f"{rule} needs group_level=, the column level that says which "
+                    f"group each sample belongs to. Your column levels: "
+                    f"{list(df.columns.names)}. For example: {example}"
+                )
+            else:
+                problems.append(
+                    f"{rule} needs group_level=, which needs MultiIndex columns, and "
+                    "df has flat columns. Add a level naming each sample's group, "
+                    "for example: df.columns = pd.MultiIndex.from_arrays("
+                    "[groups, df.columns], names=['condition', 'sample']), then "
+                    "group_level='condition'"
+                )
+        if check == "batch" and groups is not None:
+            labels = pd.unique(np.asarray(groups)).tolist()
+            if len(labels) != 2:
+                shown = ", ".join(repr(g) for g in labels[:6])
+                pair = ", ".join(repr(g) for g in labels[:2])
+                problems.append(
+                    f"{rule} compares exactly two groups, but group_level="
+                    f"{group_level!r} has {len(labels)}: {shown}. Test two at a time, "
+                    f"for example: keep = df.columns.get_level_values({group_level!r})"
+                    f".isin([{pair}]); then pass df.loc[:, keep]"
+                )
+    return problems
 
 def _evaluate_thresholds(
     report: MismapReport,
@@ -328,21 +459,36 @@ def _evaluate_thresholds(
     """
     if not thresholds:
         return ()
-    unknown = set(thresholds) - set(_RULE_DEFAULT_SEVERITY)
-    if unknown:
-        raise ValueError(
-            f"Unknown threshold rule(s): {sorted(unknown)}. "
-            f"Known: {sorted(_RULE_DEFAULT_SEVERITY)}"
-        )
     overrides = severity_overrides or {}
-    unknown_sev = set(overrides) - set(_RULE_DEFAULT_SEVERITY)
-    if unknown_sev:
-        raise ValueError(f"Unknown rule in severity_overrides: {sorted(unknown_sev)}")
-    for sev in overrides.values():
-        if sev not in ("error", "warning", "info"):
-            raise ValueError(
-                f"Severity must be 'error', 'warning', or 'info'; got {sev!r}"
-            )
+    _validate_rule_names(thresholds, overrides)
+
+    # A rule whose check never ran cannot be evaluated from this report. Say so
+    # instead of skipping it: a skipped rule would let passes() answer True.
+    not_run = []
+    for rule, threshold in thresholds.items():
+        check, inputs = _RULE_REQUIRES[rule]
+        if not _did_run(report, check):
+            not_run.append((rule, threshold, check, inputs))
+        elif "group_level" in inputs and report.group_level is None:
+            not_run.append((rule, threshold, "group_level", inputs))
+    if not_run:
+        lines = ["This report cannot evaluate these thresholds:"]
+        for rule, threshold, what, inputs in not_run:
+            if what == "group_level":
+                lines.append(f"  - {rule} needs group_level=, and this report "
+                             "was built without it")
+            else:
+                lines.append(f"  - {rule} needs the {what!r} check, which this "
+                             "report did not run")
+        extra = "".join(f", {i}=..." for i in
+                        dict.fromkeys(i for *_, ins in not_run for i in ins))
+        wanted = ", ".join(f"{r!r}: {t}" for r, t, *_ in not_run)
+        lines += [
+            "",
+            "Fix: pass the thresholds to qc(), which then runs what they need:",
+            f"    report = qc(df{extra}, thresholds={{{wanted}}})",
+        ]
+        raise ValueError("\n".join(lines))
 
     for rule in thresholds:
         if rule in _DEPRECATED_RULES:
@@ -358,8 +504,12 @@ def _evaluate_thresholds(
         evaluator = _RULE_EVALUATORS[rule]
         try:
             results.append(evaluator(report, float(threshold), severity))
-        except _SkipRule:
-            continue
+        except _SkipRule as why:
+            _warnings.warn(
+                f"{rule} was not evaluated: {why}",
+                MismapQCWarning,
+                stacklevel=_stacklevel_outside_package(),
+            )
 
     out = tuple(results)
     if emit_warnings:
@@ -368,13 +518,13 @@ def _evaluate_thresholds(
                 _warnings.warn(
                     f"{r.rule}: threshold {r.threshold}, actual {r.actual:.4g}. {r.detail}",
                     MismapQCWarning,
-                    stacklevel=3,
+                    stacklevel=_stacklevel_outside_package(),
                 )
     return out
 
 def _rule_min_sample_completeness(report, threshold, severity):
     if report.sample_missing_rate is None:
-        raise _SkipRule
+        raise _SkipRule("the report has no result for it")
     completeness = 1 - report.sample_missing_rate
     min_comp = float(completeness.min())
     passed = min_comp >= threshold
@@ -392,7 +542,7 @@ def _rule_min_sample_completeness_per_group(report, threshold, severity):
         or "group" not in report.sample_outliers.columns
         or report.sample_outliers["group"].isna().all()
     ):
-        raise _SkipRule
+        raise _SkipRule("the outlier table has no group labels")
     df = report.sample_outliers.copy()
     df["completeness"] = 1 - df["missing_rate"]
     by_group = df.groupby("group")["completeness"].min()
@@ -408,7 +558,7 @@ def _rule_min_sample_completeness_per_group(report, threshold, severity):
 
 def _rule_min_features_detected(report, threshold, severity):
     if report.feature_detection_rate is None:
-        raise _SkipRule
+        raise _SkipRule("the report has no result for it")
     n_detected = int((report.feature_detection_rate > 0).sum())
     passed = n_detected >= threshold
     return RuleResult(
@@ -417,7 +567,7 @@ def _rule_min_features_detected(report, threshold, severity):
 
 def _rule_max_feature_missing_rate(report, threshold, severity):
     if report.feature_detection_rate is None:
-        raise _SkipRule
+        raise _SkipRule("the report has no result for it")
     miss = 1 - report.feature_detection_rate
     worst = float(miss.max())
     passed = worst <= threshold
@@ -438,10 +588,13 @@ def _evaluable_outliers(report):
     """
     so = report.sample_outliers
     if so is None or "z_score" not in so.columns:
-        raise _SkipRule
+        raise _SkipRule("the report has no result for it")
     scored = so[so["evaluable"]] if "evaluable" in so.columns else so
     if scored.empty:
-        raise _SkipRule
+        raise _SkipRule(
+            "every group has fewer than 3 samples, too few to estimate the spread "
+            "of missingness, so no sample could be scored"
+        )
     return scored
 
 
@@ -480,11 +633,14 @@ def _rule_max_sample_outlier_zscore(report, threshold, severity):
 
 def _rule_max_mnar_fraction(report, threshold, severity):
     if report.feature_mechanism is None or "mechanism" not in report.feature_mechanism.columns:
-        raise _SkipRule
+        raise _SkipRule("the report has no result for it")
     mech = report.feature_mechanism["mechanism"]
     testable = mech[mech != "INSUFFICIENT"]
     if len(testable) == 0:
-        raise _SkipRule
+        raise _SkipRule(
+            "no feature could be classified (all are INSUFFICIENT), so the MNAR "
+            "fraction has no denominator"
+        )
     n_mnar = int((testable == "MNAR").sum())
     frac = float(n_mnar / len(testable))
     passed = frac <= threshold
@@ -495,7 +651,7 @@ def _rule_max_mnar_fraction(report, threshold, severity):
 
 def _rule_max_unclassified_fraction(report, threshold, severity):
     if report.feature_mechanism is None or "mechanism" not in report.feature_mechanism.columns:
-        raise _SkipRule
+        raise _SkipRule("the report has no result for it")
     mech = report.feature_mechanism["mechanism"]
     frac = float((mech == "INSUFFICIENT").mean()) if len(mech) else 0.0
     passed = frac <= threshold
@@ -505,7 +661,7 @@ def _rule_max_unclassified_fraction(report, threshold, severity):
 
 def _rule_min_group_completeness(report, threshold, severity):
     if report.group_completeness is None:
-        raise _SkipRule
+        raise _SkipRule("the report has no result for it")
     worst = float(report.group_completeness.min())
     passed = worst >= threshold
     detail = ""
@@ -519,7 +675,7 @@ def _rule_min_group_completeness(report, threshold, severity):
 
 def _rule_max_batch_effect_features(report, threshold, severity):
     if report.batch_test is None or "significant" not in report.batch_test.columns:
-        raise _SkipRule
+        raise _SkipRule("the report has no batch-test table")
     n_sig = int(report.batch_test["significant"].sum())
     passed = n_sig <= threshold
     return RuleResult(
@@ -528,7 +684,10 @@ def _rule_max_batch_effect_features(report, threshold, severity):
 
 def _rule_max_runorder_slope(report, threshold, severity):
     if report.runorder_trend is None or "slope" not in report.runorder_trend:
-        raise _SkipRule
+        raise _SkipRule(
+            "a run-order trend needs at least 3 samples with different run-order "
+            "values"
+        )
     slope = float(abs(report.runorder_trend["slope"]))
     passed = slope <= threshold
     return RuleResult(
@@ -554,7 +713,7 @@ def qc(
     *,
     group_level: int | str | None = None,
     run_order=None,
-    checks: tuple[str, ...] = ("completeness", "outliers", "mechanism", "codropouts"),
+    checks: tuple[str, ...] | None = None,
     thresholds: dict | None = None,
     severity_overrides: dict | None = None,
     outlier_z_threshold: float = 3.5,
@@ -573,11 +732,20 @@ def qc(
         "batch" check and for per-group outlier z-scoring.
     run_order : array-like, optional
         Per-sample run order (numeric). Required for the "runorder" check.
-    checks : tuple of str
+    checks : tuple of str, optional
         Which checks to run. Available: "completeness", "outliers", "mechanism",
-        "codropouts", "batch", "runorder".
+        "codropouts", "batch", "runorder". Left out, qc() runs the first four
+        plus any check a threshold needs. Given explicitly, it must include the
+        check every threshold needs; otherwise qc() raises ValueError naming
+        what is missing.
     thresholds : dict, optional
-        Rule name -> threshold value. Triggers rule evaluation.
+        Rule name -> threshold value. Triggers rule evaluation. Every rule given
+        here is evaluated or raises: a rule whose inputs are missing (no
+        ``run_order`` for ``max_runorder_slope``, no ``group_level`` for a
+        per-group rule, a batch test on anything but two groups) raises
+        ValueError. A rule the data cannot answer, such as outlier rules when
+        every group has fewer than 3 samples, is skipped with a
+        MismapQCWarning.
     severity_overrides : dict, optional
         Rule name -> "error" | "warning" | "info". Overrides defaults.
     outlier_z_threshold : float
@@ -596,6 +764,13 @@ def qc(
     -------
     MismapReport
 
+    Raises
+    ------
+    ValueError
+        An unknown check or rule name, a threshold whose check ``checks=``
+        leaves out, or a threshold whose inputs are missing. The message names
+        the fix.
+
     Examples
     --------
     >>> report = qc(df)
@@ -612,6 +787,18 @@ def qc(
         )
     _, groups = _resolve_group_labels(df, group_level)
 
+    thresholds = thresholds or {}
+    _validate_rule_names(thresholds, severity_overrides or {})
+    checks = _resolve_checks(checks, thresholds)
+    problems = _input_problems(thresholds, df, group_level, groups, run_order)
+    if problems:
+        raise ValueError(
+            "These thresholds need inputs that were not given:\n"
+            + "\n".join(f"  - {p}" for p in problems)
+            + "\n\nOr remove the threshold."
+        )
+    checks_run = []
+
     sample_missing_rate = None
     feature_detection_rate = None
     group_completeness = None
@@ -622,6 +809,7 @@ def qc(
     runorder_trend = None
 
     if "completeness" in checks:
+        checks_run.append("completeness")
         if verbose:
             print("  completeness...")
         sample_missing_rate = df.isna().mean(axis=0)
@@ -638,6 +826,7 @@ def qc(
             )
 
     if "outliers" in checks:
+        checks_run.append("outliers")
         if verbose:
             print("  outliers...")
         if sample_missing_rate is None:
@@ -651,23 +840,42 @@ def qc(
         )
 
     if "mechanism" in checks:
+        checks_run.append("mechanism")
         if verbose:
             print("  mechanism...")
         feature_mechanism = _classify_mechanism(df)
 
     if "codropouts" in checks:
+        checks_run.append("codropouts")
         if verbose:
             print("  codropouts...")
         feature_codropouts = _top_codropouts(df)
 
-    if "batch" in checks and groups is not None:
-        if verbose:
-            print("  batch...")
-        unique = sorted(pd.unique(groups).tolist())
+    if "batch" in checks:
+        unique = sorted(pd.unique(groups).tolist()) if groups is not None else []
         if len(unique) == 2:
+            if verbose:
+                print("  batch...")
             batch_test = _batch_missing_test(df, groups, unique[0], unique[1])
+            checks_run.append("batch")
+        else:
+            why = ("group_level was not given" if groups is None
+                   else f"group_level={group_level!r} has {len(unique)} groups")
+            _warnings.warn(
+                f"The 'batch' check was skipped: it compares exactly two groups, "
+                f"and {why}.",
+                MismapQCWarning,
+                stacklevel=_stacklevel_outside_package(),
+            )
 
+    if "runorder" in checks and run_order is None:
+        _warnings.warn(
+            "The 'runorder' check was skipped: run_order was not given.",
+            MismapQCWarning,
+            stacklevel=_stacklevel_outside_package(),
+        )
     if "runorder" in checks and run_order is not None:
+        checks_run.append("runorder")
         if verbose:
             print("  runorder...")
         if sample_missing_rate is None:
@@ -687,6 +895,7 @@ def qc(
         batch_test=batch_test,
         runorder_trend=runorder_trend,
         results=(),
+        checks_run=tuple(checks_run),
     )
     if thresholds:
         results = _evaluate_thresholds(

@@ -9,7 +9,7 @@ Each rule is checked four ways:
 - its computed value (``actual``) matches the hand-derived answer
 - it passes on one side of the threshold and fails on the other
 - a value exactly at the threshold passes, because thresholds are inclusive
-- it is skipped, rather than reported, when the check it depends on did not run
+- it is evaluated or refused, never silently skipped (#40)
 
 ``test_validation_api.py`` covers the machinery around rules: severity
 overrides, unknown rule names, ``assert_qc`` raising. This file covers what each
@@ -25,6 +25,7 @@ import pandas as pd
 import pytest
 
 from mismap_qc import qc
+from mismap_qc.validation import _RULE_DEFAULT_SEVERITY
 
 nan = np.nan
 ALL_CHECKS = ("completeness", "outliers", "mechanism", "codropouts", "batch", "runorder")
@@ -268,39 +269,200 @@ def test_failure_names_the_offender(build, rule, fail_at, named, not_named):
 # not reported as a pass. A silent pass would tell a pipeline its data is fine
 # when nothing was measured.
 
-SKIPS = [
-    pytest.param(lambda: qc(completeness_data(), checks=("mechanism",)),
-                 "min_sample_completeness", id="completeness-not-run"),
-    pytest.param(outlier_report,
-                 "min_sample_completeness_per_group", id="per-group-without-groups"),
-    pytest.param(lambda: qc(completeness_data(), checks=("mechanism",)),
-                 "min_features_detected", id="detected-without-completeness"),
-    pytest.param(lambda: qc(completeness_data(), checks=("mechanism",)),
-                 "max_feature_missing_rate", id="missing-rate-without-completeness"),
-    pytest.param(lambda: qc(completeness_data(), checks=("completeness",)),
-                 "max_sample_outliers", id="outliers-not-run"),
-    pytest.param(lambda: qc(completeness_data(), checks=("completeness",)),
-                 "max_sample_outlier_zscore", id="zscore-without-outliers"),
-    pytest.param(completeness_report,
-                 "max_sample_outliers", id="outliers-with-groups-too-small"),
-    pytest.param(completeness_report,
-                 "max_sample_outlier_zscore", id="zscore-with-groups-too-small"),
-    pytest.param(completeness_report,
-                 "max_mnar_fraction", id="mnar-with-nothing-testable"),
-    pytest.param(lambda: qc(completeness_data(), checks=("completeness",)),
-                 "max_unclassified_fraction", id="mechanism-not-run"),
-    pytest.param(detected_report,
-                 "min_group_completeness", id="group-completeness-without-groups"),
-    pytest.param(lambda: qc(batch_data(), group_level="group"),
-                 "max_batch_effect_features", id="batch-not-in-default-checks"),
-    pytest.param(lambda: qc(runorder_data(), checks=ALL_CHECKS),
-                 "max_runorder_slope", id="runorder-without-run-order"),
+# --- every threshold is evaluated, or the call says why not (#40) ----------
+#
+# A rule used to be skipped without a word whenever its check had not run, so
+# assert_qc() could pass a pipeline on a rule it never looked at. Now:
+#   A. check left out of an explicit checks=  -> ValueError naming the fix
+#      check not in the default checks        -> qc() runs it
+#   B. input missing (run_order, group_level, two groups) -> ValueError
+#   C. the data cannot answer the rule        -> skipped with a MismapQCWarning
+
+EXPLICIT_CHECKS_LEAVE_OUT = [
+    pytest.param(("mechanism",), "min_sample_completeness", "completeness",
+                 id="completeness"),
+    pytest.param(("mechanism",), "min_features_detected", "completeness",
+                 id="detected"),
+    pytest.param(("mechanism",), "max_feature_missing_rate", "completeness",
+                 id="missing-rate"),
+    pytest.param(("completeness",), "max_sample_outliers", "outliers", id="outliers"),
+    pytest.param(("completeness",), "max_sample_outlier_zscore", "outliers",
+                 id="zscore"),
+    pytest.param(("completeness",), "max_unclassified_fraction", "mechanism",
+                 id="mechanism"),
 ]
 
 
-@pytest.mark.parametrize("build, rule", SKIPS)
-def test_rule_is_skipped_when_its_check_did_not_run(build, rule):
-    assert _result(build(), rule, 0.5) is None
+@pytest.mark.parametrize("checks, rule, check", EXPLICIT_CHECKS_LEAVE_OUT)
+def test_explicit_checks_that_leave_out_a_thresholds_check_raise(checks, rule, check):
+    """The message names the rule, the check, and the corrected checks= tuple."""
+    with pytest.raises(ValueError) as err:
+        qc(completeness_data(), checks=checks, thresholds={rule: 0.5})
+    msg = str(err.value)
+    assert f"{rule} needs the {check!r} check" in msg
+    fixed = tuple(c for c in ALL_CHECKS if c in set(checks) | {check})
+    assert f"checks={fixed!r}" in msg
+    assert "leave checks= out" in msg
+
+
+def test_default_checks_run_what_the_thresholds_need():
+    """Without checks=, a threshold brings its check: 'batch' and 'runorder' are
+    not defaults, and both rules are evaluated."""
+    batch = qc(batch_data(), group_level="group",
+               thresholds={"max_batch_effect_features": 0})
+    assert "batch" in batch.checks_run
+    assert [r.rule for r in batch.results] == ["max_batch_effect_features"]
+    drift = qc(runorder_data(), run_order=[1, 2, 3, 4, 5],
+               thresholds={"max_runorder_slope": 0.1})
+    (r,) = drift.results
+    assert r.actual == pytest.approx(0.25) and not r.passed
+
+
+def test_reviewer_example_drift_now_fails_the_gate():
+    """From the review: strong run-order drift used to pass assert_qc because
+    'runorder' was not a default check. The rule's severity is warning, so it
+    warns; as an error it fails the gate."""
+    from mismap_qc import MismapQCFailure, assert_qc
+
+    with pytest.raises(MismapQCFailure):
+        assert_qc(runorder_data(), run_order=[1, 2, 3, 4, 5],
+                  thresholds={"max_runorder_slope": 0.001},
+                  severity_overrides={"max_runorder_slope": "error"})
+
+
+MISSING_INPUTS = [
+    pytest.param(lambda t: qc(outlier_data(), thresholds=t),
+                 "min_sample_completeness_per_group", "needs group_level=",
+                 id="per-group-without-groups"),
+    pytest.param(lambda t: qc(detected_data(), thresholds=t),
+                 "min_group_completeness", "needs group_level=",
+                 id="group-completeness-without-groups"),
+    pytest.param(lambda t: qc(runorder_data(), thresholds=t),
+                 "max_runorder_slope", "run_order=range(5)",
+                 id="runorder-without-run-order"),
+    pytest.param(lambda t: qc(batch_data(), thresholds=t),
+                 "max_batch_effect_features", "needs group_level=",
+                 id="batch-without-groups"),
+]
+
+
+@pytest.mark.parametrize("build, rule, fix", MISSING_INPUTS)
+def test_threshold_with_missing_input_raises_with_fix(build, rule, fix):
+    with pytest.raises(ValueError) as err:
+        build({rule: 0.5})
+    assert rule in str(err.value) and fix in str(err.value)
+
+
+def test_batch_threshold_on_three_groups_raises_with_fix():
+    df = batch_data()
+    groups = ["A"] * 4 + ["B"] * 3 + ["C"] * 3
+    df.columns = _cols(list(df.columns.get_level_values("sample")), groups)
+    with pytest.raises(ValueError) as err:
+        qc(df, group_level="group", thresholds={"max_batch_effect_features": 0})
+    msg = str(err.value)
+    assert "compares exactly two groups" in msg and "has 3" in msg
+    assert ".isin(['A', 'B'])" in msg
+
+
+DATA_CANNOT_ANSWER = [
+    pytest.param(completeness_report, "max_sample_outliers", "fewer than 3 samples",
+                 id="outliers-groups-too-small"),
+    pytest.param(completeness_report, "max_sample_outlier_zscore",
+                 "fewer than 3 samples", id="zscore-groups-too-small"),
+    pytest.param(completeness_report, "max_mnar_fraction",
+                 "no feature could be classified", id="mnar-nothing-testable"),
+    pytest.param(lambda: qc(runorder_data().iloc[:, :2], run_order=[1, 2],
+                            checks=("runorder",)),
+                 "max_runorder_slope", "at least 3 samples",
+                 id="runorder-two-samples"),
+]
+
+
+@pytest.mark.parametrize("build, rule, why", DATA_CANNOT_ANSWER)
+def test_rule_the_data_cannot_answer_is_skipped_with_a_warning(build, rule, why):
+    from mismap_qc import MismapQCWarning
+
+    report = build()
+    with pytest.warns(MismapQCWarning, match=why):
+        assert _result(report, rule, 0.5) is None
+
+
+def test_report_check_raises_for_a_check_it_never_ran():
+    """passes() is a gate too: it must not answer True for a rule it could not
+    evaluate. The message shows the qc() call that would."""
+    report = qc(runorder_data())
+    with pytest.raises(ValueError) as err:
+        report.passes({"max_runorder_slope": 0.001})
+    msg = str(err.value)
+    assert "needs the 'runorder' check, which this report did not run" in msg
+    assert "qc(df, run_order=..., thresholds={'max_runorder_slope': 0.001})" in msg
+
+
+def test_report_check_raises_without_group_level():
+    with pytest.raises(ValueError, match="built without it"):
+        detected_report().check({"min_group_completeness": 0.5})
+
+
+def test_hand_built_report_infers_which_checks_ran():
+    """A MismapReport built by hand has no checks_run; the fields decide."""
+    from mismap_qc import MismapReport
+
+    report = MismapReport(n_features=4, n_samples=4,
+                          sample_missing_rate=pd.Series([0.0, 0.5, 0.0, 0.0]))
+    assert _result(report, "min_sample_completeness", 0.6).actual == 0.5
+    with pytest.raises(ValueError, match="'mechanism' check"):
+        report.check({"max_mnar_fraction": 0.5})
+
+
+@pytest.mark.parametrize("rule", sorted(_RULE_DEFAULT_SEVERITY))
+def test_report_that_claims_a_check_but_lacks_its_result_skips_with_a_warning(rule):
+    """A hand-built report can say a check ran yet hold no result for it. The
+    rule is skipped and says why, rather than passing."""
+    from mismap_qc import MismapQCWarning, MismapReport
+
+    outliers = pd.DataFrame({"sample": ["s1"], "flagged": [False], "evaluable": [True],
+                             "robust_z": [0.0]})
+    report = MismapReport(n_features=4, n_samples=4, group_level="group",
+                          checks_run=ALL_CHECKS,
+                          sample_outliers=outliers if rule.endswith("per_group") else None)
+    with pytest.warns(MismapQCWarning, match=f"{rule} was not evaluated: "):
+        assert report.check({rule: 0.5}) == ()
+
+
+def test_check_with_no_thresholds_returns_nothing():
+    assert completeness_report().check({}) == ()
+
+
+def test_verbose_reports_the_batch_check(capsys):
+    qc(batch_data(), group_level="group", checks=("batch",), verbose=True)
+    assert "batch..." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("checks, hint", [
+    (("completenes",), "did you mean 'completeness'"),
+    (("mechanism", "batchh"), "did you mean 'batch'"),
+])
+def test_unknown_check_names_raise(checks, hint):
+    with pytest.raises(ValueError, match=hint):
+        qc(completeness_data(), checks=checks)
+
+
+def test_checks_as_a_bare_string_is_a_type_error():
+    with pytest.raises(TypeError, match=r"checks=\('mechanism',\)"):
+        qc(completeness_data(), checks="mechanism")
+
+
+@pytest.mark.parametrize("kwargs, why", [
+    ({"checks": ("batch",)}, "group_level was not given"),
+    ({"checks": ("runorder",)}, "run_order was not given"),
+])
+def test_requested_check_without_its_input_warns(kwargs, why):
+    """A check asked for without a threshold still says when it could not run."""
+    from mismap_qc import MismapQCWarning
+
+    with pytest.warns(MismapQCWarning, match=why):
+        report = qc(batch_data(), **kwargs)
+    assert report.checks_run == ()
 
 
 # --- properties of the statistics ------------------------------------------

@@ -1,9 +1,35 @@
-"""Core helpers: palettes, feature-type labels, axis layout."""
+"""Core helpers: palettes, feature-type labels, axis layout, warning attribution."""
 from __future__ import annotations
+
+import os as _os
+import sys as _sys
+import types as _types
 
 import matplotlib as mpl
 import numpy as np
 import pandas as pd
+
+_PACKAGE_DIR = _os.path.dirname(_os.path.abspath(__file__))
+
+
+def _stacklevel_outside_package() -> int:
+    """stacklevel attributing a warning to the first caller outside mismap_qc.
+
+    Python hides DeprecationWarning by default unless it is attributed to
+    __main__, and any warning is more useful pointing at the caller's line than
+    at mismap_qc's. Public functions reach the code that warns through different
+    numbers of internal frames, so a fixed stacklevel would point some of them
+    inside the package.
+    """
+    frame: _types.FrameType | None = _sys._getframe(1)
+    level = 1
+    while frame is not None and _os.path.abspath(frame.f_code.co_filename).startswith(
+        _PACKAGE_DIR
+    ):
+        frame = frame.f_back
+        level += 1
+    return level
+
 
 _PALETTES = [
     ["#4C72B0", "#DD8452", "#55A868", "#C44E52", "#8172B3",

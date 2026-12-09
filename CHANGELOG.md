@@ -8,6 +8,36 @@ All notable changes to mismap-qc. Format roughly follows
 
 ### Changed
 
+- **Every threshold is evaluated, or the call says why not** ([#40](https://github.com/foertsch/mismap-qc/issues/40)).
+  A rule whose check had not run used to be skipped without a word, so
+  `assert_qc()` could pass a pipeline on a rule it never looked at. The review's
+  example: strong run-order drift passed because `runorder` is not a default
+  check. Now:
+  - `checks=` defaults to `None`, meaning the four default checks plus whatever
+    the thresholds need. `thresholds={"max_runorder_slope": 0.1}` runs the
+    `runorder` check on its own.
+  - An explicit `checks=` that leaves out a check a threshold needs raises
+    `ValueError`. The message names each rule and its check and shows the
+    corrected `checks=` tuple.
+  - A threshold whose input is missing raises `ValueError` with the fix:
+    `max_runorder_slope` without `run_order=`, the group rules without
+    `group_level=`, and `max_batch_effect_features` unless there are exactly two
+    groups.
+  - A rule the data cannot answer is still skipped, now with a
+    `MismapQCWarning` that says why (every group under 3 samples for the outlier
+    rules, no testable feature for the MNAR rules, fewer than 3 run-order values).
+  - `report.check()` and `report.passes()` raise `ValueError` for a rule whose
+    check the report never ran, instead of answering `True`.
+  - Unknown names in `checks=` raise `ValueError` with a "did you mean" hint, and
+    a bare string (`checks="batch"`) raises `TypeError`. Both used to pass without
+    an error.
+  - Asking for `batch` or `runorder` without its input warns that the check was
+    skipped.
+  - `MismapReport` has a new `checks_run` field, also in `to_dict()`.
+
+  Code that relied on the silent skip now raises. The message shows the change
+  to make.
+
 - **The weekly scheduled CI run tests on Linux only.** GitHub's macOS runners
   were twice too short of capacity to pick up its jobs (2026-11-23 and
   2026-11-30). Unclaimed jobs are cancelled, which marked the whole run, and the

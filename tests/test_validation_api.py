@@ -311,7 +311,7 @@ def test_to_dict_keys():
         "sample_missing_rate", "sample_outliers",
         "feature_detection_rate", "feature_mechanism", "feature_codropouts",
         "group_completeness", "batch_test", "runorder_trend",
-        "results", "passed",
+        "checks_run", "results", "passed",
     }
     assert set(d.keys()) == expected
 
@@ -353,13 +353,11 @@ def test_rule_result_frozen():
 # ── Skipped rules ─────────────────────────────────────────────────────────────
 
 
-def test_rule_skipped_when_check_not_run():
-    # min_group_completeness requires the "completeness" check + group_level.
-    # If group_level is None, group_completeness is None -> rule is silently skipped.
-    report = qc(_make_df(), thresholds={"min_group_completeness": 0.5})
-    # Rule was skipped; no result added; passed remains True.
-    assert report.passed is True
-    assert len(report.results) == 0
+def test_threshold_without_its_input_raises():
+    # min_group_completeness needs group_level. It used to be skipped without a
+    # word, so the report passed on a rule it never evaluated (#40).
+    with pytest.raises(ValueError, match="min_group_completeness needs group_level="):
+        qc(_make_df(), thresholds={"min_group_completeness": 0.5})
 
 
 # --- deprecation of min_sample_completeness_per_group ----------------------
