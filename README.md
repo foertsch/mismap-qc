@@ -35,7 +35,7 @@ df = pd.read_csv("proteomics.tsv", sep="\t", index_col=0)
 # 1. Inspect: full QC report in one call
 report = qc(df, group_level="condition")
 print(report)
-# MismapReport(n=8412x96, 3 outliers, 412 MNAR features, passed=True)
+# MismapReport(n=8412x96, 3 outliers, 412 MNAR proteins, passed=True)
 
 # 2. Drill in on anything flagged (the report holds pandas DataFrames)
 report.sample_outliers.query("flagged")
@@ -106,7 +106,7 @@ When columns are a MultiIndex, level names automatically become annotation strip
 
 ## Feature types
 
-The `feature_type` parameter controls labels in axes and tooltips:
+The `feature_type` parameter controls labels in plot axes and tooltips, and in the text of the `qc()` report:
 
 | Value | Labels |
 |-------|--------|

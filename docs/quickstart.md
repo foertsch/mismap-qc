@@ -10,7 +10,7 @@ df = pd.read_csv("proteomics.tsv", sep="\t", index_col=0)
 
 report = qc(df, group_level="condition")
 print(report)
-# MismapReport(n=8412x96, 3 outliers, 412 MNAR features, passed=True)
+# MismapReport(n=8412x96, 3 outliers, 412 MNAR proteins, passed=True)
 ```
 
 `report` is a frozen snapshot. Re-run `qc()` to get a new one; it never mutates.
