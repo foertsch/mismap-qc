@@ -679,7 +679,9 @@ def missing_matrix_html(
         Per-level colour overrides, keyed by level index or level name. Levels
         left unspecified fall back to the built-in palettes.
     label_level : int
-        Which column level supplies the x-axis tick labels.
+        Which column level supplies the x-axis tick labels. Labels may repeat
+        across groups; every sample keeps its own column. Row labels are shown
+        up to 120 features, as in :func:`missing_matrix`.
     sort_features : {"ascending", "descending"}, optional
         Sort features by completeness. None leaves the input order.
     cluster_samples : bool
@@ -692,15 +694,15 @@ def missing_matrix_html(
         Colour for missing cells.
     invert : bool
         Swap the present and missing colours.
-    completeness : {"below", "side"}
+    completeness : {"below", "side"} or None
         Place the completeness sparkline below (per sample) or to the side
-        (per feature).
+        (per feature). None draws no sparkline.
     completeness_threshold : float, optional
         Draw a reference line at this completeness value, between 0 and 1.
     width, height : int, optional
         Plot dimensions in pixels. Calculated from the data when None.
     save : str, optional
-        Write the HTML to this path in addition to returning it.
+        Write the HTML to this path, as UTF-8, in addition to returning it.
 
     Returns
     -------
@@ -786,24 +788,40 @@ def missing_matrix_html(
 
     # -- build plotly figure ------------------------------------------------
     n_ann = len(annotation_levels)
-    show_spark = completeness in ("below", "side")
     spark_below = completeness == "below"
+    spark_side = completeness == "side"
 
-    # Row layout: annotations + matrix + optional completeness bar
-    subplot_rows = n_ann + 1 + (1 if show_spark and spark_below else 0)
+    # Plot positions, not labels, place samples and features: plotly merges
+    # categories with the same label, and innermost sample labels often repeat
+    # across groups (rep1, rep2, ... in every condition). Labels go on the ticks.
+    xs = list(range(n_samples))
+    ys = list(range(n_genes))
+
+    # Row layout: annotations + matrix + optional completeness below. With
+    # completeness at the side, a narrow second column sits next to the matrix.
+    subplot_rows = n_ann + 1 + (1 if spark_below else 0)
     ann_height = 0.02
-    spark_height = 0.12 if show_spark and spark_below else 0
+    spark_height = 0.12 if spark_below else 0
     matrix_height = 1.0 - ann_height * n_ann - spark_height
     row_heights = [ann_height] * n_ann + [matrix_height]
-    if show_spark and spark_below:
+    if spark_below:
         row_heights.append(spark_height)
 
-    fig = make_subplots(
-        rows=subplot_rows, cols=1,
-        row_heights=row_heights,
-        vertical_spacing=0.008,
-        shared_xaxes=True,
-    )
+    if spark_side:
+        specs: list[list[dict | None]] = [[{}, None]] * n_ann + [[{}, {}]]
+        fig = make_subplots(
+            rows=subplot_rows, cols=2,
+            row_heights=row_heights, column_widths=[0.86, 0.14],
+            specs=specs, vertical_spacing=0.008, horizontal_spacing=0.01,
+            shared_xaxes=True,
+        )
+    else:
+        fig = make_subplots(
+            rows=subplot_rows, cols=1,
+            row_heights=row_heights,
+            vertical_spacing=0.008,
+            shared_xaxes=True,
+        )
 
     # -- annotation strips (discrete colored cells) -------------------------
     for idx, lv in enumerate(annotation_levels):
@@ -826,7 +844,7 @@ def missing_matrix_html(
 
         fig.add_trace(go.Heatmap(
             z=z_ann,
-            x=sample_labels,
+            x=xs,
             colorscale=discrete_cs,
             showscale=False,
             xgap=1,
@@ -845,8 +863,8 @@ def missing_matrix_html(
     colorscale = [[0, color_missing], [1, color_present]]
     fig.add_trace(go.Heatmap(
         z=z,
-        x=sample_labels,
-        y=feature_labels,
+        x=xs,
+        y=ys,
         colorscale=colorscale,
         showscale=False,
         hovertext=hover_text,
@@ -857,15 +875,17 @@ def missing_matrix_html(
 
     fig.update_yaxes(
         autorange="reversed",
+        tickmode="array", tickvals=ys, ticktext=feature_labels,
+        showticklabels=n_genes <= _ROW_LABEL_LIMIT,
         tickfont={"size": max(6, min(10, int(400 / n_genes)))},
         row=matrix_row, col=1,
     )
+    fig.update_xaxes(tickmode="array", tickvals=xs, ticktext=sample_labels, col=1)
 
     # -- completeness sparkline (filled area, matching static PNG style) -----
-    if show_spark and spark_below:
+    if spark_below:
         spark_row = matrix_row + 1
         comp = z.sum(axis=0) / n_genes
-        xs = list(range(n_samples))
 
         # Filled area under the line (numeric x for smooth curve)
         fig.add_trace(go.Scatter(
@@ -895,6 +915,34 @@ def missing_matrix_html(
             showticklabels=False,
             title_text="Samples", title_font={"size": 11},
             row=spark_row, col=1,
+        )
+
+    if spark_side:
+        feature_comp = z.sum(axis=1) / n_samples
+        fig.add_trace(go.Scatter(
+            x=feature_comp,
+            y=ys,
+            fill="tozerox",
+            fillcolor="rgba(45,45,45,0.25)",
+            line={"color": color_present, "width": 1.2},
+            hovertext=[f"<b>{feature_labels[i]}</b>: {feature_comp[i]:.1%}"
+                       for i in range(n_genes)],
+            hoverinfo="text",
+            showlegend=False,
+        ), row=matrix_row, col=2)
+
+        if completeness_threshold is not None:
+            fig.add_vline(
+                x=completeness_threshold, row=matrix_row, col=2,
+                line={"color": "#CC4444", "width": 1.5, "dash": "dash"},
+            )
+
+        matrix_y = fig.get_subplot(matrix_row, 1).yaxis.plotly_name.replace("axis", "")
+        fig.update_yaxes(matches=matrix_y, showticklabels=False, row=matrix_row, col=2)
+        fig.update_xaxes(
+            range=[0, 1.05], tickformat=".0%",
+            title_text="Completeness", title_font={"size": 11},
+            row=matrix_row, col=2,
         )
 
     # -- annotation legends (shapes in margin) ------------------------------
@@ -947,7 +995,7 @@ def missing_matrix_html(
         showlegend=False,
         plot_bgcolor="white",
         paper_bgcolor="white",
-        width=width or max(800, n_samples * 25 + 250),
+        width=width or max(800, n_samples * 25 + 250 + (150 if spark_side else 0)),
         height=height or max(600, n_genes * 8 + 200),
         margin={"l": 120, "r": 160, "t": 80, "b": 40},
         annotations=legend_annotations,
@@ -959,7 +1007,7 @@ def missing_matrix_html(
 
     html = fig.to_html(include_plotlyjs="cdn", full_html=True)
     if save:
-        with open(save, "w") as f:
+        with open(save, "w", encoding="utf-8") as f:
             f.write(html)
     return html
 
