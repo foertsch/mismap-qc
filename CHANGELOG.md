@@ -51,6 +51,13 @@ All notable changes to mismap-qc. Format roughly follows
   README's test badge, as failed while every job that ran passed. Pull requests
   and pushes to `main` still test on Linux and macOS.
 
+### Deprecated
+
+- **`from_anndata(transpose=False)`** ([#41](https://github.com/foertsch/mismap-qc/issues/41)).
+  It is now the same as `from_anndata(adata.T)` and warns; pass `adata.T`
+  instead. `obs_levels` and `var_index` then read `adata.T`'s obs and var, that
+  is, `adata.var` and `adata.obs`.
+
 ### Fixed
 
 - **Co-missingness was wrong past 127 samples.** `_comissing_matrix()` and
@@ -85,6 +92,15 @@ All notable changes to mismap-qc. Format roughly follows
   `docs/PLAN_new_plots.md` intended. A q-value can only stay the same or get
   smaller, so `significant` and the `max_batch_effect_features` count can rise
   for the same data. Tied p-values now share one q-value.
+- **`from_anndata(transpose=False)` labelled the wrong axes** ([#41](https://github.com/foertsch/mismap-qc/issues/41)).
+  Rows always got `var_names` and columns `obs_names`, so a non-square object
+  raised `ValueError` and a square one came back with features and samples
+  swapped, without an error.
+- `from_anndata()` checks `missing_value` before densifying a sparse matrix,
+  and with `adata.X` empty it raises an error that names the layers to pass as
+  `layer=`. Its large-matrix warning points at the caller's line. The docstring
+  now says what the code does: a float `missing_value` marks values at or below
+  it as missing.
 
 ## [0.4.2] - 2026-10-28
 
