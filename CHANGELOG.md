@@ -85,6 +85,20 @@ All notable changes to mismap-qc. Format roughly follows
   `docs/PLAN_new_plots.md` intended. A q-value can only stay the same or get
   smaller, so `significant` and the `max_batch_effect_features` count can rise
   for the same data. Tied p-values now share one q-value.
+- **Plot crashes from the review, part 1** ([#42](https://github.com/foertsch/mismap-qc/issues/42)).
+  - `missing_abundance_density()` crashed on all-missing input, on any
+    all-missing facet in `groups=`, and with `max_na_levels=None`. A panel with
+    nothing to draw now says why. In faceted mode, a missing count has the same
+    colour in every facet (colours were assigned by a curve's position in its
+    facet), and the shared legend lists the counts of every facet, not only the
+    first.
+  - `missing_matrix()` with grouped columns crashed on the pdf and svg backends,
+    which have no `canvas.get_renderer()`.
+  - `missing_upset()` rebuilt its sets by splitting `members` on `"|"`, so a
+    sample called `Batch1|Ctrl` became two sets. The plot now uses the set
+    names as they are. `return_data`'s `members` column is unchanged.
+  - `missing_upset(by=...)` said "No missing values" when values were missing
+    but never in `group_min_frac` of a group's samples. It now says that.
 
 ## [0.4.2] - 2026-10-28
 
