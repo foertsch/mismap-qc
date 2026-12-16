@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from typing import cast
 
 import matplotlib as mpl
+import matplotlib.dates as mdates
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
@@ -29,6 +30,22 @@ from .stats import _classify_mechanism, _comissing_matrix, _upset_intersections
 # unlabelled, so the auto-sized height stops growing at _MAX_AUTO_HEIGHT.
 _ROW_LABEL_LIMIT = 120
 _MAX_AUTO_HEIGHT = 12.0
+
+def _is_time(values) -> bool:
+    """True if a run order holds times (datetime64 or Timestamps)."""
+    if values is None:
+        return False
+    return pd.api.types.is_datetime64_any_dtype(pd.Series(values))
+
+
+def _as_naive_times(values) -> np.ndarray:
+    """datetime64 values for matplotlib. Time zones are dropped, keeping the
+    local clock time, so the axis shows the times as written."""
+    times = pd.DatetimeIndex(pd.Series(values))
+    if times.tz is not None:
+        times = times.tz_localize(None)
+    return times.to_numpy()
+
 
 def _auto_matrix_figsize(n_genes: int, n_samples: int, n_ann: int,
                          spark_side: bool) -> tuple[float, float]:
@@ -1217,8 +1234,8 @@ def completeness_bars(
         Single hex colour for all bars, or ``{group_label: hex}`` dict for
         per-group colours. Uses the built-in palette if ``None``.
     orientation : "horizontal" or "vertical"
-        Bar orientation. Horizontal (default) is easier to read with long
-        group names.
+        Bar orientation; anything else raises ValueError. Horizontal
+        (default) is easier to read with long group names.
     title : str
         Figure title.
     fontsize : int
@@ -1238,6 +1255,9 @@ def completeness_bars(
     >>> fig = completeness_bars(df, "Condition", threshold=0.8, orientation="vertical")
     >>> fig, table = completeness_bars(df, "Condition", return_data=True)
 """
+    if orientation not in ("horizontal", "vertical"):
+        raise ValueError(
+            f'orientation must be "horizontal" or "vertical", got {orientation!r}')
     has_mi = isinstance(df.columns, pd.MultiIndex)
 
     # Resolve groups
@@ -1554,6 +1574,7 @@ def detection_waterfall(
         to that count on the x-axis. Default: [0.5, 0.7, 0.9].
     group_level : int, str, or None
         If set, compute and plot separate curves per group (MultiIndex level).
+        ``return_data`` then holds one ranked block per group.
         The threshold counts stay pooled across all samples.
     feature_type : str
         Type of features: "PROT", "GENE", or "PEPTIDE". Used for axis labels.
@@ -1682,7 +1703,7 @@ def detection_waterfall(
         fig.savefig(save, dpi=dpi, bbox_inches="tight", facecolor="white")
 
     if return_data:
-        return fig, _data_detection_waterfall(df)
+        return fig, _data_detection_waterfall(df, group_level=group_level)
     return fig
 
 def missing_runorder(
@@ -1710,7 +1731,9 @@ def missing_runorder(
     df : pandas.DataFrame
         Features (rows) x samples (columns). NaN = missing/not detected.
     run_order : array-like or None
-        Explicit run order values (one per sample). Uses column index if None.
+        Explicit run order values (one per sample): numbers, or times
+        (datetime64 or Timestamps), which put dates on the x axis. Uses column
+        index if None.
     group_level : int, str, or None
         If set, colour points by this MultiIndex level (e.g. batch, condition),
         and compute the smoother separately within each group.
@@ -1756,6 +1779,12 @@ def missing_runorder(
     else:
         x = np.array(run_order)
         x_label = "Run order"
+    # Times (datetime64, Timestamps): plot on matplotlib's date axis. Everything
+    # below then works on plain numbers (days), padding included.
+    is_time = _is_time(run_order)
+    if is_time:
+        x = mdates.date2num(_as_naive_times(run_order))
+        x_label = "Run time"
 
     if figsize is None:
         figsize = (10, 5)
@@ -1825,7 +1854,14 @@ def missing_runorder(
                alpha=0.8, label=f"Mean: {mean_missing:.1%}")
 
     # Axis formatting
-    ax.set_xlim(x.min() - 0.5, x.max() + 0.5)
+    if is_time:
+        pad = max((x.max() - x.min()) * 0.02, 1 / 24)  # 2% of the span, at least 1 h
+        ax.set_xlim(x.min() - pad, x.max() + pad)
+        locator = mdates.AutoDateLocator()
+        ax.xaxis.set_major_locator(locator)
+        ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+    else:
+        ax.set_xlim(x.min() - 0.5, x.max() + 0.5)
     ax.set_ylim(0, min(1.05, missing_rate.max() * 1.2 + 0.05))
     ax.set_xlabel(x_label, fontsize=fontsize)
     ax.set_ylabel("Missing rate per sample", fontsize=fontsize)
@@ -2138,11 +2174,16 @@ def comissing_heatmap(
     ax.set_xlabel(fl["cap_plural"], fontsize=fontsize)
     ax.set_ylabel(fl["cap_plural"], fontsize=fontsize)
 
+    # Title and subtitle stacked in the top margin, as in the other plots:
+    # point offsets keep them apart at any figure size.
     if title:
-        ax.set_title(title, fontsize=fontsize + 2, fontweight="bold", pad=10)
+        ax.set_title(title, fontsize=fontsize + 2, fontweight="bold",
+                     pad=24 if subtitle else 10)
     if subtitle:
-        ax.text(
-            0.5, 1.02, subtitle, transform=ax.transAxes, ha="center",
+        ax.annotate(
+            subtitle, xy=(0.5, 1.0), xycoords="axes fraction",
+            xytext=(0, 5), textcoords="offset points",
+            ha="center", va="bottom",
             fontsize=fontsize - 1, fontstyle="italic", color="#666666",
         )
 
@@ -2397,7 +2438,7 @@ def _data_completeness_bars(df: pd.DataFrame, group_level) -> pd.DataFrame:
         groups = np.array([t[gl] for t in df.columns])
     else:
         # Treat the whole df as one synthetic group, matching plot behavior.
-        groups = np.array(["all_samples"] * df.shape[1])
+        groups = np.array(["All samples"] * df.shape[1])
     rows = []
     for g in pd.unique(groups):
         mask = groups == g
@@ -2418,7 +2459,7 @@ def _data_completeness_violin(df: pd.DataFrame, group_level, *, level: str = "sa
             gl = group_level
         labels = np.array(df.columns.get_level_values(gl))
     else:
-        labels = np.array(["all_samples"] * df.shape[1])
+        labels = np.array(["All samples"] * df.shape[1])
     rows = []
     for g in dict.fromkeys(labels):
         sub = df.loc[:, labels == g]
@@ -2427,23 +2468,39 @@ def _data_completeness_violin(df: pd.DataFrame, group_level, *, level: str = "sa
             rows.append((g, str(member), float(value), level))
     return pd.DataFrame(rows, columns=["group", "member", "value", "level"])
 
-def _data_detection_waterfall(df: pd.DataFrame) -> pd.DataFrame:
-    """Schema: columns [feature, detection_rate, rank]."""
-    rates = df.notna().mean(axis=1).sort_values(ascending=False)
-    return pd.DataFrame(
-        {
-            "feature": [str(x) for x in rates.index],
-            "detection_rate": rates.values.astype(float),
-            "rank": np.arange(1, len(rates) + 1, dtype=int),
-        }
-    )
+def _data_detection_waterfall(df: pd.DataFrame, group_level=None) -> pd.DataFrame:
+    """Schema: columns [feature, group, detection_rate, rank]. One row per feature
+    per curve the plot draws: per group with ``group_level``, otherwise one
+    "All samples" curve. ``rank`` counts within the group."""
+    if group_level is not None and isinstance(df.columns, pd.MultiIndex):
+        gl = (list(df.columns.names).index(group_level)
+              if isinstance(group_level, str) else group_level)
+        labels = np.array(df.columns.get_level_values(gl))
+    else:
+        labels = np.array(["All samples"] * df.shape[1])
+    parts = []
+    for g in dict.fromkeys(labels):
+        rates = df.loc[:, labels == g].notna().mean(axis=1).sort_values(ascending=False)
+        parts.append(pd.DataFrame(
+            {
+                "feature": [str(x) for x in rates.index],
+                "group": g,
+                "detection_rate": rates.to_numpy(dtype=float),
+                "rank": np.arange(1, len(rates) + 1, dtype=int),
+            }
+        ))
+    return pd.concat(parts, ignore_index=True)
 
 def _data_missing_runorder(df, run_order=None, group_level=None) -> pd.DataFrame:
-    """Schema: columns [sample, run_order, missing_rate, group]."""
+    """Schema: columns [sample, run_order, missing_rate, group]. ``run_order``
+    holds timestamps when the run order was given as times."""
     missing_rate = df.isna().mean(axis=0).values.astype(float)
     sample_names = [str(c) for c in df.columns]
+    ro: np.ndarray | pd.Series
     if run_order is None:
         ro = np.arange(len(df.columns), dtype=float)
+    elif _is_time(run_order):
+        ro = pd.Series(run_order).reset_index(drop=True)  # keep the timestamps
     else:
         ro = np.asarray(run_order, dtype=float)
     groups = [None] * len(df.columns)
@@ -2500,7 +2557,7 @@ _RETURN_DATA_SCHEMAS = {
     "missing_matrix": ["feature", "sample", "missing"],
     "completeness_bars": ["group", "completeness", "n_samples"],
     "completeness_violin": ["group", "member", "value", "level"],
-    "detection_waterfall": ["feature", "detection_rate", "rank"],
+    "detection_waterfall": ["feature", "group", "detection_rate", "rank"],
     "missing_runorder": ["sample", "run_order", "missing_rate", "group"],
     "comissing_heatmap": ["feature_a", "feature_b", "comissingness"],
     "missing_upset": ["feature", "members", "n_features", "rank", "plotted"],

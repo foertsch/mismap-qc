@@ -63,7 +63,7 @@ Every plot function accepts `return_data=True` and returns `(Figure, DataFrame)`
 from mismap_qc import detection_waterfall
 
 fig, table = detection_waterfall(df, return_data=True)
-# table columns: feature, detection_rate, rank
+# table columns: feature, group, detection_rate, rank
 ```
 
 This matters when a plot truncates. `missing_upset()` caps the figure at the 50 largest intersections, but the returned table contains every intersection with a `plotted` column recording which ones made the figure, so nothing is hidden:
