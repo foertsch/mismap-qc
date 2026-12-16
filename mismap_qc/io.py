@@ -6,6 +6,11 @@ import warnings as _warnings
 import numpy as np
 import pandas as pd
 
+from ._core import _stacklevel_outside_package
+
+# Densifying a sparse matrix larger than this warns first.
+_DENSIFY_WARN_BYTES = 1e9
+
 
 def from_anndata(
     adata,
@@ -27,13 +32,15 @@ def from_anndata(
     adata : AnnData
         Input. Requires anndata to be installed (``pip install mismap-qc[anndata]``).
     layer : str, optional
-        Layer name to use. None => adata.X.
+        Layer name to use. None => adata.X. If ``adata.X`` is empty, name the
+        layer that holds the data.
     missing_value : float or str
         How to treat missing values:
           - ``"nan"`` (default): keep NaN as missing.
           - ``"zero"``: treat exact zeros as missing.
-          - float: treat values below this threshold as missing (useful for
-            log-intensity matrices with a noise floor).
+          - float: treat values at or below this threshold as missing (useful
+            for log-intensity matrices with a noise floor). ``0.0`` marks zeros
+            and negative values.
     obs_levels : list of str, optional
         obs columns to use as additional MultiIndex levels on the sample axis.
         Example: ``obs_levels=["batch", "condition"]`` produces a 3-level
@@ -41,8 +48,11 @@ def from_anndata(
     var_index : str, optional
         var column to use as feature names. None => adata.var_names.
     transpose : bool
-        If True (default), output is features x samples. Set False if your
-        AnnData is already in features x samples orientation (rare).
+        Deprecated. ``transpose=False`` is for AnnData stored the other way
+        round (obs = features, var = samples) and is the same as passing
+        ``adata.T``, so ``obs_levels`` and ``var_index`` refer to ``adata.var``
+        and ``adata.obs``. Pass ``adata.T`` instead; ``transpose`` will be
+        removed.
 
     Returns
     -------
@@ -57,7 +67,14 @@ def from_anndata(
         If anndata is not installed.
     ValueError
         If ``layer``, ``obs_levels``, ``var_index``, or ``missing_value`` is
-        invalid.
+        invalid, or if ``adata.X`` is empty and no ``layer`` is given.
+
+    Warns
+    -----
+    DeprecationWarning
+        If ``transpose=False``.
+    UserWarning
+        Before densifying a sparse matrix larger than about 1 GB.
 
     Examples
     --------
@@ -78,7 +95,26 @@ def from_anndata(
             f"Expected AnnData object, got {type(adata).__name__}"
         )
 
-    # Validate obs_levels early to avoid wasted work on big objects
+    if not transpose:
+        _warnings.warn(
+            "from_anndata(adata, transpose=False) is deprecated and will be "
+            "removed. It is the same as from_anndata(adata.T), so pass adata.T "
+            "instead.",
+            DeprecationWarning,
+            stacklevel=_stacklevel_outside_package(),
+        )
+        adata = adata.T
+
+    # Validate everything before touching the matrix: densifying can be costly.
+    if not (
+        missing_value in ("nan", "zero")
+        or (isinstance(missing_value, (int, float)) and not isinstance(missing_value, bool))
+    ):
+        raise ValueError(
+            f"missing_value must be 'nan', 'zero', or a float threshold; "
+            f"got {missing_value!r}"
+        )
+
     if obs_levels is not None:
         bad = [c for c in obs_levels if c not in adata.obs.columns]
         if bad:
@@ -96,6 +132,14 @@ def from_anndata(
     # Pick the data matrix
     if layer is None:
         X = adata.X
+        if X is None:
+            layers = list(adata.layers)
+            if not layers:
+                raise ValueError("adata.X is empty and adata has no layers: no data to read.")
+            raise ValueError(
+                f"adata.X is empty. Name the layer that holds the data, for "
+                f"example layer={layers[0]!r}. Available: {layers}"
+            )
     else:
         if layer not in adata.layers:
             raise ValueError(
@@ -109,11 +153,12 @@ def from_anndata(
         from scipy import sparse as _sparse
         if _sparse.issparse(X):
             estimated_bytes = X.shape[0] * X.shape[1] * 8
-            if estimated_bytes > 1e9:
+            if estimated_bytes > _DENSIFY_WARN_BYTES:
                 _warnings.warn(
                     f"Densifying a large sparse matrix "
                     f"(~{estimated_bytes / 1e9:.1f} GB).",
                     UserWarning,
+                    stacklevel=_stacklevel_outside_package(),
                 )
             X = X.toarray()
     except ImportError:
@@ -137,25 +182,15 @@ def from_anndata(
     else:
         columns = pd.Index(sample_names, name="sample")
 
-    # Build DataFrame
-    if transpose:
-        # X is obs x var; we want features (var) x samples (obs)
-        df = pd.DataFrame(X.T, index=feature_names, columns=columns)
-    else:
-        df = pd.DataFrame(X, index=feature_names, columns=columns)
+    # X is obs x var; we want features (var) x samples (obs)
+    df = pd.DataFrame(X.T, index=feature_names, columns=columns)
 
     # Apply missing_value strategy
     if missing_value == "nan":
         pass  # already NaN-encoded
     elif missing_value == "zero":
         df = df.where(df != 0)
-    elif isinstance(missing_value, (int, float)) and not isinstance(missing_value, bool):
-        threshold = float(missing_value)
-        df = df.where(df > threshold)
-    else:
-        raise ValueError(
-            f"missing_value must be 'nan', 'zero', or a float threshold; "
-            f"got {missing_value!r}"
-        )
+    else:  # a number, validated above; at or below it is missing
+        df = df.where(df > float(missing_value))
 
     return df
