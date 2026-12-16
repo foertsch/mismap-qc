@@ -25,12 +25,15 @@ pip install -e ".[dev]"
 
 ## Running the checks
 
-Both run in CI and both must pass:
+All three run in CI and all three must pass:
 
 ```bash
 pytest tests/ -q
-ruff check .
+uv run --with ruff==0.16.0 ruff check .
+uv run --all-extras --with mypy==2.3.1 mypy
 ```
+
+Ruff and mypy are pinned to the versions CI uses, because a new release can change what passes without a code change. mypy checks `mismap_qc/` and the typing checks in `tests/typing/`.
 
 ## Building these docs
 
