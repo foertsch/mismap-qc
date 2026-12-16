@@ -9,10 +9,10 @@ Seven of these functions accept `return_data=True` and then return `(Figure, Dat
 | `missing_matrix` | `feature`, `sample`, `missing` |
 | `completeness_bars` | `group`, `completeness`, `n_samples` |
 | `completeness_violin` | `group`, `member`, `value`, `level` |
-| `detection_waterfall` | `feature`, `detection_rate`, `rank` |
+| `detection_waterfall` | `feature`, `group`, `detection_rate`, `rank` |
 | `missing_runorder` | `sample`, `run_order`, `missing_rate`, `group` |
 | `comissing_heatmap` | `feature_a`, `feature_b`, `comissingness` |
-| `missing_upset` | `feature`, `intersection_id`, `members`, `n_features`, `rank`, `plotted` |
+| `missing_upset` | `feature`, `members`, `n_features`, `rank`, `plotted` |
 
 ## The nullity matrix
 

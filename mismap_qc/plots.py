@@ -262,10 +262,15 @@ def missing_matrix(
         Save figure to this path if set.
     dpi : int
         Save resolution (default 150).
+    return_data : bool
+        Return ``(Figure, DataFrame)`` instead of the Figure alone. The
+        table's columns are [feature, sample, missing].
 
     Returns
     -------
-    matplotlib.figure.Figure
+    matplotlib.figure.Figure or tuple of (Figure, DataFrame)
+        The figure, or with ``return_data=True`` the figure and its data
+        table [feature, sample, missing].
 
     Examples
     --------
@@ -778,7 +783,7 @@ def missing_matrix_html(
 
     Hover tooltips show the feature name, sample ID, every annotation level, and
     detection status. Supports the same clustering, sorting, annotation and
-    completeness options as :func:`missing_matrix`.
+    completeness options as ``missing_matrix()``.
 
     Requires the optional ``plotly`` dependency (``pip install mismap-qc[interactive]``).
 
@@ -801,7 +806,7 @@ def missing_matrix_html(
     label_level : int
         Which column level supplies the x-axis tick labels. Labels may repeat
         across groups; every sample keeps its own column. Row labels are shown
-        up to 120 features, as in :func:`missing_matrix`.
+        up to 120 features, as in ``missing_matrix()``.
     sort_features : {"ascending", "descending"}, optional
         Sort features by completeness. None leaves the input order.
     cluster_samples : bool
@@ -1399,10 +1404,15 @@ def completeness_bars(
         Save figure to this path if set.
     dpi : int
         Save resolution (default 150).
+    return_data : bool
+        Return ``(Figure, DataFrame)`` instead of the Figure alone. The
+        table's columns are [group, completeness, n_samples].
 
     Returns
     -------
-    matplotlib.figure.Figure
+    matplotlib.figure.Figure or tuple of (Figure, DataFrame)
+        The figure, or with ``return_data=True`` the figure and its data
+        table [group, completeness, n_samples].
 
     Examples
     --------
@@ -1576,7 +1586,7 @@ def completeness_violin(
     """
     Violin plot of per-group detection completeness.
 
-    Where :func:`completeness_bars` draws a single mean per group, this shows the
+    Where ``completeness_bars()`` draws a single mean per group, this shows the
     full distribution behind that mean. By default each violin is the per-sample
     completeness (fraction of features detected in each sample) within a group,
     so variable or outlier runs are visible, not just the average. Set
@@ -1618,7 +1628,9 @@ def completeness_violin(
 
     Returns
     -------
-    matplotlib.figure.Figure
+    matplotlib.figure.Figure or tuple of (Figure, DataFrame)
+        The figure, or with ``return_data=True`` the figure and its data
+        table [group, member, value, level].
         The violin figure. When ``return_data=True``, a
         ``(Figure, pandas.DataFrame)`` tuple whose frame has one row per
         (group, member) value.
@@ -1853,10 +1865,15 @@ def detection_waterfall(
         Save figure to this path if set.
     dpi : int
         Save resolution (default 150).
+    return_data : bool
+        Return ``(Figure, DataFrame)`` instead of the Figure alone. The
+        table's columns are [feature, group, detection_rate, rank].
 
     Returns
     -------
-    matplotlib.figure.Figure
+    matplotlib.figure.Figure or tuple of (Figure, DataFrame)
+        The figure, or with ``return_data=True`` the figure and its data
+        table [feature, group, detection_rate, rank].
 
     Examples
     --------
@@ -2069,10 +2086,15 @@ def missing_runorder(
         Save figure to this path if set.
     dpi : int
         Save resolution (default 150).
+    return_data : bool
+        Return ``(Figure, DataFrame)`` instead of the Figure alone. The
+        table's columns are [sample, run_order, missing_rate, group].
 
     Returns
     -------
-    matplotlib.figure.Figure
+    matplotlib.figure.Figure or tuple of (Figure, DataFrame)
+        The figure, or with ``return_data=True`` the figure and its data
+        table [sample, run_order, missing_rate, group].
 
     Examples
     --------
@@ -2478,10 +2500,15 @@ def comissing_heatmap(
         Path to save the figure.
     dpi : int
         Save resolution.
+    return_data : bool
+        Return ``(Figure, DataFrame)`` instead of the Figure alone. The
+        table's columns are [feature_a, feature_b, comissingness].
 
     Returns
     -------
-    matplotlib.figure.Figure
+    matplotlib.figure.Figure or tuple of (Figure, DataFrame)
+        The figure, or with ``return_data=True`` the figure and its data
+        table [feature_a, feature_b, comissingness].
 
     Examples
     --------
@@ -2720,7 +2747,9 @@ def missing_upset(
 
     Returns
     -------
-    matplotlib.figure.Figure
+    matplotlib.figure.Figure or tuple of (Figure, DataFrame)
+        The figure, or with ``return_data=True`` the figure and its data
+        table [feature, members, n_features, rank, plotted].
 
     Examples
     --------

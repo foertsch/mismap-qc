@@ -181,6 +181,19 @@ All notable changes to mismap-qc. Format roughly follows
   output of `print(report)`, which prints the full summary. Both now run on
   `load_example()`, show the repr through `print(repr(report))`, and a test
   executes every example in them and checks the shown output.
+- **The API reference covers what it left out** ([#43](https://github.com/foertsch/mismap-qc/issues/43)).
+  - `docs/api/validation.md` has a table of all 11 threshold rules: default
+    severity, when each fails, and the check and inputs it needs. A test
+    compares it with the rule registry.
+  - `MismapReport.to_dict()`, `summary()`, `errors`, `warnings`, `info` and
+    `passed` have docstrings, so the reference shows them. `assert_qc()` has
+    Parameters, Returns and Raises sections.
+  - The seven `return_data` plots document `return_data` and the tuple they
+    then return, with the table's columns. Three raw `:func:` roles are gone.
+  - The `return_data` table in `docs/api/plots.md` listed an `intersection_id`
+    column for `missing_upset()` that never existed, and missed
+    `detection_waterfall()`'s `group` column. A test compares it with the
+    schema registry.
 
 ## [0.4.2] - 2026-10-28
 
