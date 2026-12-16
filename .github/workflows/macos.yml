@@ -1,0 +1,31 @@
+name: macOS
+
+# One macOS job, kept out of tests.yml on purpose. GitHub's macOS runners are
+# often short of capacity, and a job no runner picks up is cancelled after 15
+# minutes. In tests.yml that turned the whole run, and the README badge, red
+# with nothing wrong in the code. Here a cancelled job only marks this
+# workflow, which no badge reads. What differs on macOS (fonts, matplotlib
+# backends) does not depend on the Python version, so one version covers it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: pytest (macos-latest / py3.14)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Run tests
+        run: uv run --python 3.14 --with pytest python -m pytest tests/ -q

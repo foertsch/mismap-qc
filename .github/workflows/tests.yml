@@ -22,17 +22,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every Python version runs on Linux. macOS runs one version, on pull
-        # requests and pushes but not on the weekly schedule. GitHub's macOS
+        # Linux only. macOS runs in its own workflow (macos.yml): GitHub's macOS
         # runners are often short of capacity, and a job no runner picks up is
-        # cancelled after 15 minutes, which marks the run (and the README
-        # badge) as failed with nothing wrong in the code. That cancelled the
-        # weekly runs of 2026-11-23 and 2026-11-30 and jobs on #48, #49 and
-        # #51. What differs on macOS (fonts, backends) does not depend on the
-        # Python version, so one job covers it.
+        # cancelled after 15 minutes. Inside this workflow that marked the whole
+        # run, and the README badge that reads it, as failed with nothing wrong
+        # in the code (weekly runs of 2026-11-23 and 2026-11-30, jobs on #48,
+        # #49 and #51, and pushes to main on 2026-12-16).
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
-        include: ${{ github.event_name == 'schedule' && fromJSON('[]') || fromJSON('[{"os":"macos-latest","python-version":"3.14"}]') }}
 
     steps:
       - uses: actions/checkout@v4
