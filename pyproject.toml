@@ -8,7 +8,7 @@ version = "0.4.2"
 description = "Missing-data validation for proteomics and RNA-Seq QC"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "Arion Förtsch", email = "foertsch.arion@gmail.com" }]
 keywords = ["bioinformatics", "rna-seq", "proteomics", "data-validation", "missing-data", "qc"]
 classifiers = [
@@ -19,7 +19,6 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -70,7 +69,7 @@ include = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 exclude = [
     ".venv",
     "examples",
@@ -90,8 +89,8 @@ exclude = [
 "mismap_qc/__init__.py" = ["I001", "RUF022"]
 
 [tool.mypy]
-python_version = "3.10"
-files = ["mismap_qc"]
+python_version = "3.11"
+files = ["mismap_qc", "tests/typing"]
 # pandas, matplotlib, scipy and the optional deps ship incomplete or no stubs;
 # without this every import of them is an error that says nothing about our code.
 ignore_missing_imports = true

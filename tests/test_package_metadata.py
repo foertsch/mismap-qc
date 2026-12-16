@@ -7,19 +7,16 @@ pointed at a repository URL that did not resolve, and described the package as a
 missing-data *matrix* rather than *validation* — the framing the project is
 reviewed under. Both are invisible to the rest of the test suite because neither
 affects behaviour, only what users and reviewers see.
-
-Skipped on Python 3.10, which has no stdlib TOML parser.
 """
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
 import mismap_qc
-
-tomllib = pytest.importorskip("tomllib", reason="stdlib TOML parser needs 3.11+")
 
 PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
@@ -111,4 +108,13 @@ def test_classifiers_cover_supported_pythons(project):
         for c in project["classifiers"]
         if c.startswith("Programming Language :: Python :: 3.")
     }
-    assert {"3.10", "3.11", "3.12", "3.13", "3.14"} <= declared
+    assert {"3.11", "3.12", "3.13", "3.14"} <= declared
+    # 3.10 reached end of life on 2026-10-01 and is no longer supported.
+    assert "3.10" not in declared
+    assert project["requires-python"] == ">=3.11"
+
+
+def test_package_ships_py_typed():
+    """PEP 561 marker: without it, type checkers ignore the package's annotations
+    and the return_data overloads."""
+    assert (Path(mismap_qc.__file__).parent / "py.typed").is_file()

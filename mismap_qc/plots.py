@@ -5,7 +5,7 @@ import inspect
 import math
 import warnings as _warnings
 from contextlib import contextmanager
-from typing import cast
+from typing import Literal, cast, overload
 
 import matplotlib as mpl
 import matplotlib.dates as mdates
@@ -57,6 +57,108 @@ def _auto_matrix_figsize(n_genes: int, n_samples: int, n_ann: int,
         # otherwise give a figure over 360 in tall
         h = min(h, _MAX_AUTO_HEIGHT)
     return (float(w), float(h))
+
+@overload
+def missing_matrix(
+    df: pd.DataFrame,
+    *,
+    title: str = "",
+    subtitle: str = "",
+    feature_type: str = "PROT",
+    annotation_levels: list[int] | None = None,
+    annotation_colors: dict[int | str, dict[str, str]] | None = None,
+    label_level: int = -1,
+    sort_features: str | None = "descending",
+    cluster_samples: bool = True,
+    cluster_method: str = "average",
+    show_dendrogram: bool = True,
+    color_present: str | tuple = "#2d2d2d",
+    color_missing: str | tuple = "#f0f0f0",
+    invert: bool = False,
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    fontsize_legend: int | None = None,
+    fontsize_rows: int | None = None,
+    fontsize_cols: int | None = None,
+    fontsize_annotations: int | None = None,
+    completeness: str = "below",
+    completeness_threshold: float | None = None,
+    legend_loc: str = "upper right",
+    group_summary: int | str | None = None,
+    split_by: int | str | None = None,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[False] = False,
+) -> plt.Figure: ...
+
+
+@overload
+def missing_matrix(
+    df: pd.DataFrame,
+    *,
+    title: str = "",
+    subtitle: str = "",
+    feature_type: str = "PROT",
+    annotation_levels: list[int] | None = None,
+    annotation_colors: dict[int | str, dict[str, str]] | None = None,
+    label_level: int = -1,
+    sort_features: str | None = "descending",
+    cluster_samples: bool = True,
+    cluster_method: str = "average",
+    show_dendrogram: bool = True,
+    color_present: str | tuple = "#2d2d2d",
+    color_missing: str | tuple = "#f0f0f0",
+    invert: bool = False,
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    fontsize_legend: int | None = None,
+    fontsize_rows: int | None = None,
+    fontsize_cols: int | None = None,
+    fontsize_annotations: int | None = None,
+    completeness: str = "below",
+    completeness_threshold: float | None = None,
+    legend_loc: str = "upper right",
+    group_summary: int | str | None = None,
+    split_by: int | str | None = None,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[True],
+) -> tuple[plt.Figure, pd.DataFrame]: ...
+
+
+@overload
+def missing_matrix(
+    df: pd.DataFrame,
+    *,
+    title: str = "",
+    subtitle: str = "",
+    feature_type: str = "PROT",
+    annotation_levels: list[int] | None = None,
+    annotation_colors: dict[int | str, dict[str, str]] | None = None,
+    label_level: int = -1,
+    sort_features: str | None = "descending",
+    cluster_samples: bool = True,
+    cluster_method: str = "average",
+    show_dendrogram: bool = True,
+    color_present: str | tuple = "#2d2d2d",
+    color_missing: str | tuple = "#f0f0f0",
+    invert: bool = False,
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    fontsize_legend: int | None = None,
+    fontsize_rows: int | None = None,
+    fontsize_cols: int | None = None,
+    fontsize_annotations: int | None = None,
+    completeness: str = "below",
+    completeness_threshold: float | None = None,
+    legend_loc: str = "upper right",
+    group_summary: int | str | None = None,
+    split_by: int | str | None = None,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: bool = False,
+) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
+
 
 def missing_matrix(
     df: pd.DataFrame,
@@ -1203,6 +1305,54 @@ def missing_abundance_density(
 
     return fig
 
+@overload
+def completeness_bars(
+    df: pd.DataFrame,
+    group_level: int | str,
+    *,
+    threshold: float | None = None,
+    color: str | dict | None = None,
+    orientation: str = "horizontal",
+    title: str = "Per-Group Completeness",
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[False] = False,
+) -> plt.Figure: ...
+
+
+@overload
+def completeness_bars(
+    df: pd.DataFrame,
+    group_level: int | str,
+    *,
+    threshold: float | None = None,
+    color: str | dict | None = None,
+    orientation: str = "horizontal",
+    title: str = "Per-Group Completeness",
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[True],
+) -> tuple[plt.Figure, pd.DataFrame]: ...
+
+
+@overload
+def completeness_bars(
+    df: pd.DataFrame,
+    group_level: int | str,
+    *,
+    threshold: float | None = None,
+    color: str | dict | None = None,
+    orientation: str = "horizontal",
+    title: str = "Per-Group Completeness",
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: bool = False,
+) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
+
+
 def completeness_bars(
     df: pd.DataFrame,
     group_level: int | str,
@@ -1353,6 +1503,60 @@ def completeness_bars(
     if return_data:
         return fig, _data_completeness_bars(df, group_level)
     return fig
+
+@overload
+def completeness_violin(
+    df: pd.DataFrame,
+    group_level: int | str,
+    *,
+    level: str = "samples",
+    threshold: float | None = None,
+    color: str | dict | None = None,
+    orientation: str = "vertical",
+    show_points: bool = True,
+    title: str = "Per-Group Completeness",
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[False] = False,
+) -> plt.Figure: ...
+
+
+@overload
+def completeness_violin(
+    df: pd.DataFrame,
+    group_level: int | str,
+    *,
+    level: str = "samples",
+    threshold: float | None = None,
+    color: str | dict | None = None,
+    orientation: str = "vertical",
+    show_points: bool = True,
+    title: str = "Per-Group Completeness",
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[True],
+) -> tuple[plt.Figure, pd.DataFrame]: ...
+
+
+@overload
+def completeness_violin(
+    df: pd.DataFrame,
+    group_level: int | str,
+    *,
+    level: str = "samples",
+    threshold: float | None = None,
+    color: str | dict | None = None,
+    orientation: str = "vertical",
+    show_points: bool = True,
+    title: str = "Per-Group Completeness",
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: bool = False,
+) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
+
 
 def completeness_violin(
     df: pd.DataFrame,
@@ -1547,6 +1751,58 @@ def completeness_violin(
         return fig, _data_completeness_violin(df, group_level, level=level)
     return fig
 
+@overload
+def detection_waterfall(
+    df: pd.DataFrame,
+    thresholds: list[float] | None = None,
+    group_level: int | str | None = None,
+    feature_type: str = "PROT",
+    color: str = "#2d2d2d",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[False] = False,
+) -> plt.Figure: ...
+
+
+@overload
+def detection_waterfall(
+    df: pd.DataFrame,
+    thresholds: list[float] | None = None,
+    group_level: int | str | None = None,
+    feature_type: str = "PROT",
+    color: str = "#2d2d2d",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    *,
+    return_data: Literal[True],
+) -> tuple[plt.Figure, pd.DataFrame]: ...
+
+
+@overload
+def detection_waterfall(
+    df: pd.DataFrame,
+    thresholds: list[float] | None = None,
+    group_level: int | str | None = None,
+    feature_type: str = "PROT",
+    color: str = "#2d2d2d",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: bool = False,
+) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
+
+
 def detection_waterfall(
     df: pd.DataFrame,
     thresholds: list[float] | None = None,
@@ -1710,6 +1966,58 @@ def detection_waterfall(
     if return_data:
         return fig, _data_detection_waterfall(df, group_level=group_level)
     return fig
+
+@overload
+def missing_runorder(
+    df: pd.DataFrame,
+    run_order: list | pd.Series | np.ndarray | None = None,
+    group_level: int | str | None = None,
+    smooth: bool = True,
+    smooth_window: int = 5,
+    title: str = "Missingness Over Run Order",
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[False] = False,
+) -> plt.Figure: ...
+
+
+@overload
+def missing_runorder(
+    df: pd.DataFrame,
+    run_order: list | pd.Series | np.ndarray | None = None,
+    group_level: int | str | None = None,
+    smooth: bool = True,
+    smooth_window: int = 5,
+    title: str = "Missingness Over Run Order",
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    *,
+    return_data: Literal[True],
+) -> tuple[plt.Figure, pd.DataFrame]: ...
+
+
+@overload
+def missing_runorder(
+    df: pd.DataFrame,
+    run_order: list | pd.Series | np.ndarray | None = None,
+    group_level: int | str | None = None,
+    smooth: bool = True,
+    smooth_window: int = 5,
+    title: str = "Missingness Over Run Order",
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: bool = False,
+) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
+
 
 def missing_runorder(
     df: pd.DataFrame,
@@ -2067,6 +2375,63 @@ def missing_mechanism(
 
     return fig, classification
 
+@overload
+def comissing_heatmap(
+    df: pd.DataFrame,
+    *,
+    top_n: int = 50,
+    cluster: bool = True,
+    method: str = "average",
+    feature_type: str = "PROT",
+    cmap: str = "Blues",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[False] = False,
+) -> plt.Figure: ...
+
+
+@overload
+def comissing_heatmap(
+    df: pd.DataFrame,
+    *,
+    top_n: int = 50,
+    cluster: bool = True,
+    method: str = "average",
+    feature_type: str = "PROT",
+    cmap: str = "Blues",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[True],
+) -> tuple[plt.Figure, pd.DataFrame]: ...
+
+
+@overload
+def comissing_heatmap(
+    df: pd.DataFrame,
+    *,
+    top_n: int = 50,
+    cluster: bool = True,
+    method: str = "average",
+    feature_type: str = "PROT",
+    cmap: str = "Blues",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: bool = False,
+) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
+
+
 def comissing_heatmap(
     df: pd.DataFrame,
     *,
@@ -2231,6 +2596,63 @@ def _upset_matrix_fills_nan_styles(ax):
         yield
     finally:
         del ax.scatter
+
+@overload
+def missing_upset(
+    df: pd.DataFrame,
+    *,
+    by="sample",
+    group_min_frac: float = 0.5,
+    min_size: int = 1,
+    max_intersections: int = 50,
+    feature_type: str = "PROT",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[False] = False,
+) -> plt.Figure: ...
+
+
+@overload
+def missing_upset(
+    df: pd.DataFrame,
+    *,
+    by="sample",
+    group_min_frac: float = 0.5,
+    min_size: int = 1,
+    max_intersections: int = 50,
+    feature_type: str = "PROT",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: Literal[True],
+) -> tuple[plt.Figure, pd.DataFrame]: ...
+
+
+@overload
+def missing_upset(
+    df: pd.DataFrame,
+    *,
+    by="sample",
+    group_min_frac: float = 0.5,
+    min_size: int = 1,
+    max_intersections: int = 50,
+    feature_type: str = "PROT",
+    title: str | None = None,
+    subtitle: str = "",
+    figsize: tuple[float, float] | None = None,
+    fontsize: int = 10,
+    save: str | None = None,
+    dpi: int = 150,
+    return_data: bool = False,
+) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
+
 
 def missing_upset(
     df: pd.DataFrame,

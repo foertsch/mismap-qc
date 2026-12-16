@@ -40,6 +40,9 @@ plugins:
             members_order: source
             heading_level: 3
             filters: ["!^_"]
+            # The return_data plots carry @overloads for type checkers. Showing
+            # them would print four near-identical signatures per function.
+            show_overloads: false
 
 # The plan documents live in docs/ for historical reasons and are development
 # notes, not user documentation. The architecture maps are generated artifacts.

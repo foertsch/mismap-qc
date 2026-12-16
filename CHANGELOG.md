@@ -6,6 +6,14 @@ All notable changes to mismap-qc. Format roughly follows
 
 ## [Unreleased]
 
+### Added
+
+- **Type information ships with the package** ([#44](https://github.com/foertsch/mismap-qc/issues/44)).
+  mismap_qc now includes a `py.typed` marker, so type checkers read its
+  annotations. The seven plots with `return_data` have `@overload`s: a typed
+  caller gets `Figure` by default and `tuple[Figure, DataFrame]` with
+  `return_data=True`, without narrowing the union by hand.
+
 ### Changed
 
 - **Every threshold is evaluated, or the call says why not** ([#40](https://github.com/foertsch/mismap-qc/issues/40)).
@@ -72,6 +80,11 @@ All notable changes to mismap-qc. Format roughly follows
   It is now the same as `from_anndata(adata.T)` and warns; pass `adata.T`
   instead. `obs_levels` and `var_index` then read `adata.T`'s obs and var, that
   is, `adata.var` and `adata.obs`.
+
+### Removed
+
+- **Python 3.10 is no longer supported** ([#44](https://github.com/foertsch/mismap-qc/issues/44)).
+  It reached end of life on 2026-10-01. mismap-qc needs Python 3.11 or newer.
 
 ### Fixed
 
