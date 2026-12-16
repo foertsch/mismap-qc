@@ -6,6 +6,20 @@ All notable changes to mismap-qc. Format roughly follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+Addresses the first pyOpenSci review
+([pyOpenSci/software-submission#342](https://github.com/pyOpenSci/software-submission/issues/342)).
+A threshold is never skipped without a word any more, so code that relied on a
+silent skip now raises, with the fix in the message. Python 3.10 is no longer
+supported, and every dependency has a tested lower bound. `return_data` tables
+change for `detection_waterfall()` (new `group` column) and for flat columns in
+`completeness_bars()` and `completeness_violin()` (`"All samples"`).
+
+```bash
+pip install --upgrade mismap-qc
+```
+
 ### Added
 
 - **Type information ships with the package** ([#44](https://github.com/foertsch/mismap-qc/issues/44)).
