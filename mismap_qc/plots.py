@@ -23,9 +23,14 @@ from ._core import (
     _clean_ax,
     _get_feature_labels,
     _keyword_only_after_df,
+    _require_features_and_samples,
     _resolve_color_overrides,
 )
 from .stats import _classify_mechanism, _comissing_matrix, _upset_intersections
+
+# pandas 3.1 warns with Pandas4Warning about upsetplot's internal inplace= calls;
+# older pandas has no such class.
+_PANDAS4_WARNING = getattr(pd.errors, "Pandas4Warning", None)
 
 # missing_matrix labels every row up to this many features. Past it the rows are
 # unlabelled, so the auto-sized height stops growing at _MAX_AUTO_HEIGHT.
@@ -280,6 +285,7 @@ def missing_matrix(
     >>> fig = missing_matrix(df, split_by="Condition", annotation_levels=[0])
     >>> fig, table = missing_matrix(df, return_data=True)
 """
+    _require_features_and_samples(df, "missing_matrix")
     if invert:
         color_present, color_missing = color_missing, color_present
 
@@ -840,6 +846,7 @@ def missing_matrix_html(
     >>> html = missing_matrix_html(df, title="Protein detection")
     >>> html = missing_matrix_html(df, completeness_threshold=0.5, invert=True)
 """
+    _require_features_and_samples(df, "missing_matrix_html")
     if invert:
         color_present, color_missing = color_missing, color_present
 
@@ -2834,12 +2841,15 @@ def missing_upset(
     fig = plt.figure(figsize=figsize, facecolor="white")
     # upsetplot 0.9.0 uses chained inplace fillna internally, which emits several
     # pandas warnings per call: FutureWarning on pandas 2, ChainedAssignmentError
-    # on pandas 3. They are upstream and not actionable by callers of this
+    # on pandas 3, and Pandas4Warning for its inplace= calls on pandas 3.1. They
+    # are upstream and not actionable by callers of this
     # function, so they are suppressed here rather than shown. Scoped to these
     # calls only, so warnings from our own code still surface.
     with mpl.rc_context({"font.size": fontsize}), _warnings.catch_warnings():
         _warnings.simplefilter("ignore", FutureWarning)
         _warnings.simplefilter("ignore", pd.errors.ChainedAssignmentError)
+        if _PANDAS4_WARNING is not None:  # pandas >= 3.1: inplace= deprecations
+            _warnings.simplefilter("ignore", _PANDAS4_WARNING)
         series = upsetplot.from_memberships(memberships)
         # show_counts is deliberately off: upsetplot 0.9.0 draws those labels in a
         # way matplotlib 3.10 rejects ("only 0-dimensional arrays can be converted

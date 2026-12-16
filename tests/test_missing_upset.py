@@ -109,16 +109,42 @@ def test_missing_upset_return_data_schema():
 
 def test_missing_upset_emits_no_upstream_pandas_warnings():
     """upsetplot 0.9.0 emits pandas warnings from its own internals, FutureWarning
-    on pandas 2 and ChainedAssignmentError on pandas 3. They are suppressed
+    on pandas 2, ChainedAssignmentError on pandas 3 and Pandas4Warning on 3.1. They are suppressed
     narrowly around the plot call so callers are not shown warnings they cannot
     act on."""
-    upstream = (FutureWarning, pd.errors.ChainedAssignmentError)
+    upstream: tuple = (FutureWarning, pd.errors.ChainedAssignmentError)
+    if hasattr(pd.errors, "Pandas4Warning"):  # pandas >= 3.1 flags inplace= calls
+        upstream += (pd.errors.Pandas4Warning,)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         missing_upset(make_flat_df())
     leaked = [str(w.message) for w in caught if issubclass(w.category, upstream)]
     assert not leaked, f"leaked upstream pandas warnings: {leaked}"
     plt.close("all")
+
+
+def test_pandas4_warning_from_upsetplot_is_suppressed(monkeypatch):
+    """pandas 3.1's Pandas4Warning only exists on new pandas, so this stands in
+    a warning class for it and has upsetplot emit one. It must not reach the
+    caller, on any pandas version."""
+    import mismap_qc.plots
+
+    class FakePandas4Warning(DeprecationWarning):
+        pass
+
+    real = upsetplot.from_memberships
+
+    def noisy(*args, **kwargs):
+        warnings.warn("The inplace keyword is deprecated", FakePandas4Warning, stacklevel=2)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(mismap_qc.plots, "_PANDAS4_WARNING", FakePandas4Warning)
+    monkeypatch.setattr(upsetplot, "from_memberships", noisy)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        missing_upset(make_flat_df())
+    plt.close("all")
+    assert not [w for w in caught if issubclass(w.category, FakePandas4Warning)]
 
 
 # --- pandas 3 workaround for upsetplot's matrix ------------------------------

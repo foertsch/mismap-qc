@@ -138,3 +138,23 @@ def test_missing_matrix_draws_on_backends_without_get_renderer(backend, tmp_path
         original(current)
     assert isinstance(fig, plt.Figure)
     assert (tmp_path / f"m.{backend}").stat().st_size > 0
+
+
+# --- empty frames -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("shape", [(0, 4), (4, 0)])
+def test_missing_matrix_rejects_an_empty_frame_clearly(shape):
+    """It raised ZeroDivisionError (no rows) or an empty-reduction ValueError
+    (no columns)."""
+    with pytest.raises(ValueError, match=r"needs at least one feature and one sample"):
+        missing_matrix(pd.DataFrame(np.ones(shape)))
+
+
+@pytest.mark.parametrize("shape", [(0, 4), (4, 0)])
+def test_missing_matrix_html_rejects_an_empty_frame_clearly(shape):
+    pytest.importorskip("plotly")
+    from mismap_qc import missing_matrix_html
+
+    with pytest.raises(ValueError, match=r"missing_matrix_html\(\) needs at least one"):
+        missing_matrix_html(pd.DataFrame(np.ones(shape)))

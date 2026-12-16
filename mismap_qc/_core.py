@@ -63,6 +63,17 @@ def _keyword_only_after_df(*names: str) -> Callable[[Callable[_P, _R]], Callable
     return decorate
 
 
+def _require_features_and_samples(df: pd.DataFrame, func_name: str) -> None:
+    """Raise a clear ValueError for a frame with no rows or no columns, instead
+    of the ZeroDivisionError or empty-reduction error the computation hits."""
+    n_features, n_samples = df.shape
+    if n_features == 0 or n_samples == 0:
+        raise ValueError(
+            f"{func_name}() needs at least one feature and one sample; got a "
+            f"{n_features} x {n_samples} DataFrame."
+        )
+
+
 def _stacklevel_outside_package() -> int:
     """stacklevel attributing a warning to the first caller outside mismap_qc.
 
