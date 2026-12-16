@@ -1,15 +1,66 @@
 """Core helpers: palettes, feature-type labels, axis layout, warning attribution."""
 from __future__ import annotations
 
+import functools as _functools
 import os as _os
 import sys as _sys
 import types as _types
+import warnings as _warnings
+from collections.abc import Callable
+from typing import Any, ParamSpec, TypeVar, cast
 
 import matplotlib as mpl
 import numpy as np
 import pandas as pd
 
 _PACKAGE_DIR = _os.path.dirname(_os.path.abspath(__file__))
+
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def _keyword_only_after_df(*names: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
+    """Accept the old positional arguments after ``df`` for one deprecation cycle.
+
+    The decorated function is keyword-only after ``df``. ``names`` lists the
+    arguments in their old positional order. A call that still passes some of
+    them by position works, with a DeprecationWarning naming them, and raises
+    the same TypeErrors Python would for too many arguments or a duplicate.
+    Type checkers see the keyword-only signature, which is where this is going.
+    """
+
+    def decorate(func: Callable[_P, _R]) -> Callable[_P, _R]:
+        @_functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            if len(args) > 1:
+                extra = args[1:]
+                if len(extra) > len(names):
+                    raise TypeError(
+                        f"{func.__name__}() takes at most {len(names) + 1} positional "
+                        f"arguments ({len(args)} given)"
+                    )
+                given = names[: len(extra)]
+                for name in given:
+                    if name in kwargs:
+                        raise TypeError(
+                            f"{func.__name__}() got multiple values for argument {name!r}"
+                        )
+                _warnings.warn(
+                    f"Passing {', '.join(given)} to {func.__name__}() by position is "
+                    f"deprecated; pass {'it' if len(given) == 1 else 'them'} by keyword "
+                    f"({', '.join(f'{n}=...' for n in given)}). Everything after df will "
+                    "be keyword-only in a future release.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+                kwargs.update(zip(given, extra, strict=True))
+                args = args[:1]
+            return func(*args, **kwargs)
+
+        return cast(Callable[_P, _R], wrapper)
+
+    return decorate
 
 
 def _stacklevel_outside_package() -> int:

@@ -81,6 +81,13 @@ All notable changes to mismap-qc. Format roughly follows
 
 ### Deprecated
 
+- **Positional arguments after `df` in `detection_waterfall()` and
+  `missing_runorder()`** ([#53](https://github.com/foertsch/mismap-qc/issues/53)).
+  Both took all eleven of them by position, against the project's rule that
+  everything after `df` is keyword-only. Positional calls still work and warn
+  with `DeprecationWarning`; they will raise in a later release. Type checkers
+  already see the keyword-only signature. `completeness_bars()` and
+  `completeness_violin()` keep their required `group_level` positional.
 - **`from_anndata(transpose=False)`** ([#41](https://github.com/foertsch/mismap-qc/issues/41)).
   It is now the same as `from_anndata(adata.T)` and warns; pass `adata.T`
   instead. `obs_levels` and `var_index` then read `adata.T`'s obs and var, that
