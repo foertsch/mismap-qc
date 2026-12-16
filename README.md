@@ -68,7 +68,7 @@ Seven of the ten plot functions pair with their underlying numbers through `retu
 ```python
 from mismap_qc import detection_waterfall
 fig, table = detection_waterfall(df, return_data=True)
-# table: feature, detection_rate, rank
+# table: feature, group, detection_rate, rank
 ```
 
 ## What this validates

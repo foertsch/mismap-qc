@@ -51,6 +51,16 @@ All notable changes to mismap-qc. Format roughly follows
   README's test badge, as failed while every job that ran passed. Pull requests
   and pushes to `main` still test on Linux and macOS.
 
+- **`detection_waterfall(return_data=True)` has a `group` column** ([#42](https://github.com/foertsch/mismap-qc/issues/42)).
+  With `group_level=` the plot draws one curve per group, but the table held
+  only the pooled ranking. The schema is now `[feature, group, detection_rate,
+  rank]`: one ranked block per drawn curve, `rank` counted within the group.
+  Without `group_level` the single group is `"All samples"`.
+- **Flat columns are `"All samples"` in `return_data` too.** `completeness_bars()`
+  and `completeness_violin()` labelled the single group "All samples" on the plot
+  but `"all_samples"` in `return_data`. Both now use `"All samples"`; code that
+  filters on `"all_samples"` needs the new spelling.
+
 ### Deprecated
 
 - **`from_anndata(transpose=False)`** ([#41](https://github.com/foertsch/mismap-qc/issues/41)).
@@ -127,6 +137,15 @@ All notable changes to mismap-qc. Format roughly follows
   - `save=` writes UTF-8.
   - Row labels are shown up to 120 features, the same limit as
     `missing_matrix()`.
+- **Smaller plot fixes from the review, part 3** ([#42](https://github.com/foertsch/mismap-qc/issues/42)).
+  - `missing_runorder()` failed on a run order given as times (a
+    `DatetimeIndex`, datetime64 values or Timestamps). Times now go on a date
+    axis, the smoother and its gap breaks work in time, and `return_data` keeps
+    the timestamps. Time zones show as local clock time.
+  - `comissing_heatmap()` placed its subtitle over the title. It now uses the
+    title-margin layout the other plots got in #26.
+  - `completeness_bars()` raises `ValueError` for an `orientation` other than
+    `"horizontal"` or `"vertical"`, as `completeness_violin()` already did.
 
 ## [0.4.2] - 2026-10-28
 

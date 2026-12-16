@@ -573,11 +573,11 @@ def test_completeness_violin_integer_group_level():
 
 
 def test_completeness_violin_flat_return_data():
-    """Flat columns are one group, keyed "all_samples" as in completeness_bars."""
+    """Flat columns are one group, keyed "All samples" as in completeness_bars."""
     import matplotlib.pyplot as plt
 
     _, data = completeness_violin(make_flat_df(), group_level=0, return_data=True)
-    assert set(data["group"]) == {"all_samples"}
+    assert set(data["group"]) == {"All samples"}
     assert len(data) == 10
     plt.close("all")
 
