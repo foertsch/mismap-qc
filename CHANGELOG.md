@@ -217,6 +217,13 @@ All notable changes to mismap-qc. Format roughly follows
   summary, and states the actual rule (robust z-score above 3.5 and at least 10
   points above the group median). The old `test_pretty_missing.ipynb`, which
   called the removed `sort_genes=`, is gone.
+- `missing_matrix()` and `missing_matrix_html()` raise a clear `ValueError` on
+  a DataFrame with no rows or no columns, as `qc()` already did, instead of
+  `ZeroDivisionError` or an empty-reduction error. From the review's point 1.
+- `missing_upset()` no longer shows the `Pandas4Warning`s that pandas 3.1
+  raises about upsetplot's internal `inplace=` calls. They are upstream and
+  suppressed only around the plot call, like the pandas 2 and 3 warnings
+  before them.
 
 ## [0.4.2] - 2026-10-28
 

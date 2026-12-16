@@ -109,10 +109,12 @@ def test_missing_upset_return_data_schema():
 
 def test_missing_upset_emits_no_upstream_pandas_warnings():
     """upsetplot 0.9.0 emits pandas warnings from its own internals, FutureWarning
-    on pandas 2 and ChainedAssignmentError on pandas 3. They are suppressed
+    on pandas 2, ChainedAssignmentError on pandas 3 and Pandas4Warning on 3.1. They are suppressed
     narrowly around the plot call so callers are not shown warnings they cannot
     act on."""
-    upstream = (FutureWarning, pd.errors.ChainedAssignmentError)
+    upstream: tuple = (FutureWarning, pd.errors.ChainedAssignmentError)
+    if hasattr(pd.errors, "Pandas4Warning"):  # pandas >= 3.1 flags inplace= calls
+        upstream += (pd.errors.Pandas4Warning,)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         missing_upset(make_flat_df())

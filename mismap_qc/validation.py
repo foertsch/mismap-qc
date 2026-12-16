@@ -11,7 +11,11 @@ from dataclasses import asdict, dataclass, replace
 import numpy as np
 import pandas as pd
 
-from ._core import _get_feature_labels, _stacklevel_outside_package
+from ._core import (
+    _get_feature_labels,
+    _require_features_and_samples,
+    _stacklevel_outside_package,
+)
 from .stats import (
     _batch_missing_test,
     _classify_mechanism,
@@ -851,12 +855,8 @@ def qc(
     >>> report.sample_outliers.query("flagged")
     >>> report = qc(df, thresholds={"min_sample_completeness": 0.6})
 """
+    _require_features_and_samples(df, "qc")
     n_features, n_samples = df.shape
-    if n_features == 0 or n_samples == 0:
-        raise ValueError(
-            f"qc() needs at least one feature and one sample; got a "
-            f"{n_features} x {n_samples} DataFrame."
-        )
     _, groups = _resolve_group_labels(df, group_level)
 
     thresholds = thresholds or {}
