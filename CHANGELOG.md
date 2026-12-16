@@ -19,6 +19,13 @@ All notable changes to mismap-qc. Format roughly follows
 
 ### Changed
 
+- **Dependencies have lower bounds** ([#44](https://github.com/foertsch/mismap-qc/issues/44)).
+  None had one, so an old pandas installed fine and then failed: with pandas
+  2.0.3, `missing_matrix(return_data=True)` raised on `stack(future_stack=...)`.
+  The bounds are now numpy 1.23.2, pandas 2.1, matplotlib 3.6.1 and scipy
+  1.9.2, plus plotly 5.0, anndata 0.9 and upsetplot 0.8 for the extras. They
+  are the lowest versions the test suite passes on with Python 3.11, and a new
+  CI job runs the suite on exactly those versions so the bounds stay true.
 - **Every threshold is evaluated, or the call says why not** ([#40](https://github.com/foertsch/mismap-qc/issues/40)).
   A rule whose check had not run used to be skipped without a word, so
   `assert_qc()` could pass a pipeline on a rule it never looked at. The review's
