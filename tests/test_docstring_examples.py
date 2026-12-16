@@ -46,6 +46,7 @@ PUBLIC = [
     "missing_upset",
     "from_anndata",
     "estimate_lod",
+    "load_example",
 ]
 
 

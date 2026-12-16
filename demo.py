@@ -33,7 +33,7 @@ from mismap_qc import (
     qc,
 )
 
-data_path = Path(__file__).parent / "data" / "toy_rnaseq.csv"
+data_path = Path(__file__).parent / "mismap_qc" / "data" / "toy_rnaseq.csv"
 out_dir = Path(__file__).parent / "output"
 out_dir.mkdir(exist_ok=True)
 

@@ -22,6 +22,7 @@ __version__ = "0.4.2"
 
 # --- public API ---
 from ._core import FEATURE_TYPES
+from .datasets import load_example
 from .io import from_anndata
 from .lod import estimate_lod
 from .plots import (
@@ -100,6 +101,7 @@ __all__ = [
     "missing_upset",
     "from_anndata",
     "estimate_lod",
+    "load_example",
     "FEATURE_TYPES",
     "rna_missing_matrix",
 ]
