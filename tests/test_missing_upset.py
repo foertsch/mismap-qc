@@ -279,3 +279,57 @@ def test_members_are_pipe_joined_and_actionable():
     table = _upset_intersections(make_flat_df())
     features = table.query("members == 'S1|S2'").feature.tolist()
     assert features == ["F1"]
+
+
+# --- review fixes (#42) ----------------------------------------------------
+
+
+def test_set_names_containing_a_pipe_stay_one_set(monkeypatch):
+    """The plot used to rebuild sets by splitting `members` on '|', so a sample
+    called 'Batch1|Ctrl' became two sets, 'Batch1' and 'Ctrl'."""
+    seen = []
+    real = upsetplot.from_memberships
+
+    def spy(memberships, *args, **kwargs):
+        seen.extend(memberships)
+        return real(memberships, *args, **kwargs)
+
+    monkeypatch.setattr(upsetplot, "from_memberships", spy)
+    df = make_flat_df().rename(columns={"S1": "Batch1|Ctrl"})
+    missing_upset(df)
+    plt.close("all")
+    names = {name for members in seen for name in members}
+    assert names == {"Batch1|Ctrl", "S2", "S3"}
+
+
+def test_group_mode_below_group_min_frac_does_not_claim_no_missing_values():
+    """Values are missing, just never in every sample of a group."""
+    df = make_multiindex_df()
+    df.iloc[:, :] = [[np.nan, 1.0, 1.0, np.nan], [1.0, 1.0, np.nan, 1.0],
+                     [1.0, 1.0, 1.0, 1.0], [1.0, np.nan, 1.0, 1.0]]
+    fig = missing_upset(df, by="condition", group_min_frac=1.0)
+    text = " ".join(t.get_text() for ax in fig.axes for t in ax.texts)
+    plt.close("all")
+    assert "No missing values" not in text
+    assert "100% of a group's samples" in text
+
+
+def test_min_size_above_every_intersection_says_so():
+    fig = missing_upset(make_flat_df(), min_size=100)
+    text = " ".join(t.get_text() for ax in fig.axes for t in ax.texts)
+    plt.close("all")
+    assert "No intersection reaches min_size=100" in text
+
+
+def test_intersections_of_an_empty_frame_with_members():
+    frame, members = _upset_intersections(pd.DataFrame(), with_members=True)
+    assert list(frame.columns) == SCHEMA and len(frame) == 0
+    assert members == {}
+
+
+def test_with_members_maps_each_rank_to_its_set_names():
+    df = make_flat_df().rename(columns={"S1": "Batch1|Ctrl"})
+    frame, members = _upset_intersections(df, with_members=True)
+    for rank, joined in zip(frame["rank"], frame["members"]):
+        assert "|".join(members[rank]) == joined
+    assert ("Batch1|Ctrl", "S2") in members.values()

@@ -445,7 +445,6 @@ def missing_matrix(
     }
     loc_x, loc_valign = _LOC_MAP.get(legend_loc, _LOC_MAP["upper right"])
 
-    renderer = fig.canvas.get_renderer()  # type: ignore[attr-defined]  # backend-specific, valid at runtime
     drawn_legs = []
     for lname, patches in legend_handles:
         leg = fig.legend(
@@ -464,7 +463,9 @@ def missing_matrix(
     fig.canvas.draw_idle()
     leg_heights = []
     for leg in drawn_legs:
-        bb = leg.get_window_extent(renderer)
+        # No renderer argument: matplotlib then finds one itself. Asking the
+        # canvas (fig.canvas.get_renderer()) fails on the pdf and svg backends.
+        bb = leg.get_window_extent()
         bb_fig = bb.transformed(fig.transFigure.inverted())
         leg_heights.append(bb_fig.height)
 
@@ -967,7 +968,7 @@ def missing_abundance_density(
     df: pd.DataFrame,
     *,
     groups: pd.Series | np.ndarray | list | None = None,
-    max_na_levels: int = 6,
+    max_na_levels: int | None = 6,
     title: str = "Abundance by Missingness",
     xlabel: str = "Mean Abundance",
     ylabel: str = "Density",
@@ -994,10 +995,11 @@ def missing_abundance_density(
         Genes/proteins (rows) x Samples (columns). NaN = missing.
     groups : Series, array, or list, optional
         Group labels for each sample (same length as df.columns).
-        If provided, creates faceted subplots, one per group.
-    max_na_levels : int
-        Maximum number of distinct missingness levels to show (default 6).
-        Higher counts are binned into "N+" category.
+        If provided, creates faceted subplots, one per group, with one shared
+        legend. A facet with nothing to draw says so instead of failing.
+    max_na_levels : int or None
+        Missing counts at or above this are binned into one "N+" level
+        (default 6). None shows every count separately.
     title : str
         Figure title.
     xlabel, ylabel : str
@@ -1007,7 +1009,9 @@ def missing_abundance_density(
     fontsize : int
         Base font size.
     palette : list[str], optional
-        Colors for missingness levels. Uses built-in palette if None.
+        Colors for missingness levels, in order of missing count. With
+        ``groups``, a count has the same colour in every facet. Uses a viridis
+        ramp if None.
     alpha : float
         Line/fill transparency (default 0.7).
     linewidth : float
@@ -1028,139 +1032,96 @@ def missing_abundance_density(
     >>> fig = missing_abundance_density(df)
     >>> fig = missing_abundance_density(df, groups=df.columns.get_level_values("Condition"))
     """
-    # Compute per-gene metrics
-    na_counts = df.isna().sum(axis=1).values
-    mean_abundance = df.mean(axis=1, skipna=True).values
+    from scipy import stats
 
-    # Filter out genes with all missing (no valid mean)
-    valid_mask = ~np.isnan(mean_abundance)
-    na_counts = na_counts[valid_mask]
-    mean_abundance = mean_abundance[valid_mask]
+    def _levels(frame):
+        """Missing count (binned) and mean abundance per feature that has one."""
+        na = frame.isna().sum(axis=1).to_numpy()
+        mean = frame.mean(axis=1, skipna=True).to_numpy()
+        valid = ~np.isnan(mean)
+        na, mean = na[valid], mean[valid]
+        if max_na_levels is not None:
+            na = np.minimum(na, max_na_levels)
+        return na, mean
 
-    # Bin high NA counts
-    na_labels = na_counts.copy()
-    if max_na_levels is not None and na_counts.max() >= max_na_levels:
-        na_labels = np.where(
-            na_counts >= max_na_levels,
-            max_na_levels,
-            na_counts
-        )
+    def _label(level):
+        if max_na_levels is not None and level >= max_na_levels:
+            return f"{max_na_levels}+"
+        return str(level)
 
-    unique_na = np.sort(np.unique(na_labels))
-
-    # Palette
-    if palette is None:
-        # Use a sequential colormap for missingness levels
-        cmap = plt.get_cmap("viridis_r")
-        palette = [mpl.colors.to_hex(cmap(i / max(len(unique_na) - 1, 1)))
-                   for i in range(len(unique_na))]
-
-    # Handle faceting by groups
+    # One panel per group, or one for everything.
+    panels: list[tuple[str | None, pd.DataFrame]]
     if groups is not None:
         groups = np.asarray(groups)
         unique_groups = list(dict.fromkeys(groups))
-        n_groups = len(unique_groups)
-
+        panels = [(str(g), df.loc[:, groups == g]) for g in unique_groups]
         if figsize is None:
-            figsize = (5 * n_groups, 4)
-
-        fig, axes = plt.subplots(1, n_groups, figsize=figsize,
-                                 sharey=True, facecolor="white")
-        if n_groups == 1:
-            axes = [axes]
-
-        for ax, grp in zip(axes, unique_groups):
-            # Get samples in this group
-            grp_mask = groups == grp
-            grp_samples = np.where(grp_mask)[0]
-
-            # Recompute metrics for this group's samples
-            df_grp = df.iloc[:, grp_samples]
-            grp_na = df_grp.isna().sum(axis=1).values
-            grp_mean = df_grp.mean(axis=1, skipna=True).values
-
-            valid = ~np.isnan(grp_mean)
-            grp_na = grp_na[valid]
-            grp_mean = grp_mean[valid]
-
-            # Bin
-            grp_na_labels = grp_na.copy()
-            if max_na_levels is not None and grp_na.max() >= max_na_levels:
-                grp_na_labels = np.where(
-                    grp_na >= max_na_levels, max_na_levels, grp_na
-                )
-
-            grp_unique_na = np.sort(np.unique(grp_na_labels))
-
-            for i, na_val in enumerate(grp_unique_na):
-                mask = grp_na_labels == na_val
-                if mask.sum() < 2:
-                    continue
-                values = grp_mean[mask]
-
-                # KDE
-                from scipy import stats
-                try:
-                    kde = stats.gaussian_kde(values)
-                    x_range = np.linspace(values.min(), values.max(), 200)
-                    density = kde(x_range)
-
-                    label = f"{na_val}" if na_val < max_na_levels else f"{max_na_levels}+"
-                    color = palette[min(i, len(palette) - 1)]
-                    ax.fill_between(x_range, density, alpha=alpha * 0.4, color=color)
-                    ax.plot(x_range, density, color=color, linewidth=linewidth,
-                            label=label)
-                except np.linalg.LinAlgError:
-                    # KDE can fail with singular matrix
-                    pass
-
-            ax.set_title(str(grp), fontsize=fontsize + 1)
-            ax.set_xlabel(xlabel, fontsize=fontsize)
-            ax.spines["top"].set_visible(False)
-            ax.spines["right"].set_visible(False)
-
-        axes[0].set_ylabel(ylabel, fontsize=fontsize)
-
-        # Shared legend
-        handles, labels = axes[0].get_legend_handles_labels()
-        fig.legend(handles, labels, title=legend_title,
-                   loc="upper right", bbox_to_anchor=(0.98, 0.95),
-                   fontsize=fontsize - 1, title_fontsize=fontsize)
-
+            figsize = (5 * len(panels), 4)
     else:
-        # Single panel
+        panels = [(None, df)]
         if figsize is None:
             figsize = (7, 5)
+    computed = [(name, *_levels(frame)) for name, frame in panels]
 
-        fig, ax = plt.subplots(figsize=figsize, facecolor="white")
+    # Colours belong to a missing count, not to a curve's position in a panel,
+    # so the same count has the same colour in every facet.
+    all_levels = sorted({int(v) for _, na, _ in computed for v in np.unique(na)})
+    if palette is None:
+        cmap = plt.get_cmap("viridis_r")
+        palette = [mpl.colors.to_hex(cmap(i / max(len(all_levels) - 1, 1)))
+                   for i in range(len(all_levels))]
+    colour = {lv: palette[min(i, len(palette) - 1)] for i, lv in enumerate(all_levels)}
 
-        from scipy import stats
-
-        for i, na_val in enumerate(unique_na):
-            mask = na_labels == na_val
-            if mask.sum() < 2:
+    fig, axes = plt.subplots(1, len(panels), figsize=figsize, sharey=True,
+                             facecolor="white", squeeze=False)
+    handles: dict[int, mpl.lines.Line2D] = {}
+    for ax, (name, na, mean) in zip(axes[0], computed):
+        drawn = False
+        for level in np.unique(na):
+            values = mean[na == level]
+            if len(values) < 2:
                 continue
-            values = mean_abundance[mask]
-
             try:
                 kde = stats.gaussian_kde(values)
-                x_range = np.linspace(values.min(), values.max(), 200)
-                density = kde(x_range)
-
-                label = f"{na_val}" if na_val < max_na_levels else f"{max_na_levels}+"
-                color = palette[min(i, len(palette) - 1)]
-                ax.fill_between(x_range, density, alpha=alpha * 0.4, color=color)
-                ax.plot(x_range, density, color=color, linewidth=linewidth,
-                        label=label)
-            except np.linalg.LinAlgError:
-                pass
-
+            except (np.linalg.LinAlgError, ValueError):
+                continue  # identical values: no density to estimate
+            x_range = np.linspace(values.min(), values.max(), 200)
+            density = kde(x_range)
+            c = colour[int(level)]
+            ax.fill_between(x_range, density, alpha=alpha * 0.4, color=c)
+            (line,) = ax.plot(x_range, density, color=c, linewidth=linewidth,
+                              label=_label(int(level)))
+            handles.setdefault(int(level), line)
+            drawn = True
+        if not drawn:
+            message = (
+                "No density to draw: every value is missing" if len(mean) == 0
+                else "No density to draw: fewer than 2 distinct values per missing count"
+            )
+            ax.text(0.5, 0.5, message, ha="center", va="center",
+                    fontsize=fontsize - 1, color="#666", transform=ax.transAxes,
+                    wrap=True)
+            ax.set_xticks([])
+            if len(panels) == 1:
+                ax.set_yticks([])  # facets share y, so only a lone panel drops it
+        if name is not None:
+            ax.set_title(name, fontsize=fontsize + 1)
         ax.set_xlabel(xlabel, fontsize=fontsize)
-        ax.set_ylabel(ylabel, fontsize=fontsize)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-        ax.legend(title=legend_title, fontsize=fontsize - 1,
-                  title_fontsize=fontsize)
+    axes[0][0].set_ylabel(ylabel, fontsize=fontsize)
+
+    # One legend for all panels, in missing-count order.
+    if handles:
+        levels = sorted(handles)
+        legend_args = {"title": legend_title, "fontsize": fontsize - 1,
+                       "title_fontsize": fontsize}
+        if groups is not None:
+            fig.legend([handles[lv] for lv in levels], [_label(lv) for lv in levels],
+                       loc="upper right", bbox_to_anchor=(0.98, 0.95), **legend_args)
+        else:
+            axes[0][0].legend([handles[lv] for lv in levels],
+                              [_label(lv) for lv in levels], **legend_args)
 
     if title:
         fig.suptitle(title, fontsize=fontsize + 2, fontweight="bold", y=1.02)
@@ -2261,8 +2222,9 @@ def missing_upset(
         ) from exc
 
     fl = _get_feature_labels(feature_type)
-    frame = _upset_intersections(
+    frame, members_of = _upset_intersections(
         df,
+        with_members=True,
         by=by,
         group_min_frac=group_min_frac,
         min_size=min_size,
@@ -2280,11 +2242,15 @@ def missing_upset(
     if len(shown) == 0:
         fig, ax = plt.subplots(figsize=figsize or (7.0, 3.0), facecolor="white")
         _clean_ax(ax)
-        message = (
-            f"No missing values: every {fl['singular']} is detected in every sample"
-            if n_total == 0
-            else f"No intersection reaches min_size={min_size}"
-        )
+        if not df.isna().to_numpy().any():
+            message = f"No missing values: every {fl['singular']} is detected in every sample"
+        elif n_total == 0:
+            message = (
+                f"No {fl['singular']} is missing in {group_min_frac:.0%} of a group's "
+                f"samples (group_min_frac={group_min_frac})"
+            )
+        else:
+            message = f"No intersection reaches min_size={min_size}"
         ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=fontsize)
         if title:
             ax.set_title(title, fontsize=fontsize + 2, fontweight="bold", pad=10)
@@ -2295,7 +2261,9 @@ def missing_upset(
             return fig, frame
         return fig
 
-    memberships = [tuple(m.split("|")) for m in shown["members"]]
+    # The member tuples, not shown["members"].str.split("|"): a set name may
+    # itself contain "|".
+    memberships = [members_of[rank] for rank in shown["rank"]]
 
     if figsize is None:
         n_sets = len({name for m in memberships for name in m})
