@@ -114,18 +114,22 @@ class MismapReport:
 
     @property
     def errors(self):
+        """Failed rules with error severity, as a tuple of RuleResult."""
         return tuple(r for r in self.results if r.severity == "error" and not r.passed)
 
     @property
     def warnings(self):
+        """Failed rules with warning severity, as a tuple of RuleResult."""
         return tuple(r for r in self.results if r.severity == "warning" and not r.passed)
 
     @property
     def info(self):
+        """Failed rules with info severity, as a tuple of RuleResult."""
         return tuple(r for r in self.results if r.severity == "info" and not r.passed)
 
     @property
     def passed(self) -> bool:
+        """True if no error-severity rule failed. Warnings and info do not count."""
         return not self.errors
 
     # --- no-raise threshold evaluation --------------------------------------
@@ -145,6 +149,13 @@ class MismapReport:
 
     # --- serialization ------------------------------------------------------
     def to_dict(self) -> dict:
+        """The report as a dict of plain Python objects.
+
+        DataFrames become lists of row dicts and Series become dicts keyed by
+        their index (tuples for MultiIndex columns). ``results`` is a list of
+        dicts with the RuleResult fields. Use ``to_json()`` for a string that
+        strict JSON parsers accept.
+        """
         def _serialize(x):
             if x is None:
                 return None
@@ -247,6 +258,12 @@ class MismapReport:
         return self.summary()
 
     def summary(self) -> str:
+        """A multi-line text summary: shape, sample completeness, outliers,
+        feature detection, mechanism counts, and the verdict with the number
+        of failed errors and warnings.
+
+        ``print(report)`` prints the same text; ``repr(report)`` is one line.
+        """
         lines = ["MismapReport", "============"]
         lines.append(
             f"  Shape: {self.n_features} {self._labels['plural']} x {self.n_samples} samples"
@@ -969,8 +986,38 @@ def assert_qc(
 ) -> MismapReport:
     """Run qc() and raise MismapQCFailure on any error-severity failure.
 
-    Warnings still emit via the warnings module but do not raise. Returns the
-    populated MismapReport on success so the caller can keep using it.
+    Meant for pipelines: one call that either returns the report or stops the
+    run. Warning-severity failures emit ``MismapQCWarning`` through the
+    ``warnings`` module but do not raise.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Features (rows) x samples (columns). NaN marks a missing value.
+    thresholds : dict
+        Rule name to threshold, for example ``{"min_sample_completeness": 0.6}``.
+        See the threshold-rules table for every rule, its default severity and
+        what it needs.
+    severity_overrides : dict, optional
+        Rule name to "error", "warning" or "info", replacing the default
+        severity for this call.
+    **qc_kwargs
+        Passed on to ``qc()``: ``group_level``, ``run_order``, ``checks`` and
+        the rest.
+
+    Returns
+    -------
+    MismapReport
+        The report, when no error-severity rule failed.
+
+    Raises
+    ------
+    MismapQCFailure
+        If any error-severity rule failed. Its ``report`` attribute holds the
+        full report.
+    ValueError
+        As ``qc()`` raises it: an unknown rule or check name, a threshold whose
+        check ``checks=`` leaves out, or a missing input such as ``run_order``.
 
     Examples
     --------
