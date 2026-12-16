@@ -115,6 +115,18 @@ All notable changes to mismap-qc. Format roughly follows
     names as they are. `return_data`'s `members` column is unchanged.
   - `missing_upset(by=...)` said "No missing values" when values were missing
     but never in `group_min_frac` of a group's samples. It now says that.
+- **`missing_matrix_html()` misdrew, part 2 of the review's plot fixes** ([#42](https://github.com/foertsch/mismap-qc/issues/42)).
+  - When innermost sample labels repeat across groups (`rep1`, `rep2`, ... in
+    every condition), the heatmap and annotation strips merged samples with the
+    same label: 30 samples with 5 distinct labels drew 5 columns, while the
+    completeness sparkline still spanned 30. Every sample now has its own
+    column, with its label on the tick.
+  - `completeness="side"` was documented but drew nothing. It now draws
+    per-feature completeness next to the matrix, row for row, as
+    `missing_matrix()` does, with `completeness_threshold` as a vertical line.
+  - `save=` writes UTF-8.
+  - Row labels are shown up to 120 features, the same limit as
+    `missing_matrix()`.
 
 ## [0.4.2] - 2026-10-28
 
