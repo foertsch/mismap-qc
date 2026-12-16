@@ -96,6 +96,36 @@ jobs:
           --with ".[interactive,anndata,upset]" --with pytest
           python -m pytest tests/ -q -p no:cacheprovider
 
+  test-oldest:
+    # The lower bounds in pyproject.toml are only true while something tests
+    # them. This job installs every dependency, optional ones included, at the
+    # lowest version its bound allows, on the oldest supported Python. Raise a
+    # bound in pyproject.toml when this job finds it too low.
+    name: pytest (oldest supported versions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Resolve the lowest allowed versions
+        # Compiling from pyproject.toml makes its dependencies direct, which is
+        # what --resolution lowest-direct lowers.
+        run: >
+          uv pip compile pyproject.toml --extra interactive --extra anndata
+          --extra upset --resolution lowest-direct --python-version 3.11
+          -o lowest.txt
+
+      - name: Install them
+        run: |
+          uv venv --python 3.11
+          uv pip install -r lowest.txt "pytest>=8"
+          uv pip install --no-deps -e .
+
+      - name: Run tests
+        run: .venv/bin/python -m pytest tests/ -q
+
   lint:
     name: ruff
     runs-on: ubuntu-latest

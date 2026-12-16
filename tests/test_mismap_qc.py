@@ -1,5 +1,6 @@
 """Tests for mismap_qc.py"""
 
+import inspect
 import sys
 from pathlib import Path
 
@@ -609,10 +610,13 @@ def test_completeness_violin_falls_back_to_vert_on_old_matplotlib(monkeypatch):
 
     calls = []
     original = Axes.violinplot
+    # On matplotlib >= 3.10 the real violinplot wants orientation=; older ones
+    # take vert= as given. Convert only when the real one needs it.
+    real_takes_orientation = "orientation" in inspect.signature(original).parameters
 
     def recording(self, *args, **kwargs):
         calls.append(dict(kwargs))
-        if "vert" in kwargs:
+        if "vert" in kwargs and real_takes_orientation:
             kwargs["orientation"] = "vertical" if kwargs.pop("vert") else "horizontal"
         return original(self, *args, **kwargs)
 

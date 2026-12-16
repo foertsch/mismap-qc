@@ -1057,23 +1057,23 @@ upset = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anndata", marker = "extra == 'anndata'" },
+    { name = "anndata", marker = "extra == 'anndata'", specifier = ">=0.9" },
     { name = "anndata", marker = "extra == 'dev'" },
-    { name = "matplotlib" },
+    { name = "matplotlib", specifier = ">=3.6.1" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.5" },
     { name = "mkdocstrings", extras = ["python"], marker = "extra == 'docs'", specifier = ">=0.26" },
     { name = "mypy", marker = "extra == 'dev'" },
-    { name = "numpy" },
-    { name = "pandas" },
+    { name = "numpy", specifier = ">=1.23.2" },
+    { name = "pandas", specifier = ">=2.1" },
     { name = "plotly", marker = "extra == 'dev'" },
-    { name = "plotly", marker = "extra == 'interactive'" },
+    { name = "plotly", marker = "extra == 'interactive'", specifier = ">=5.0" },
     { name = "pytest", marker = "extra == 'dev'" },
     { name = "pytest-cov", marker = "extra == 'dev'" },
     { name = "ruff", marker = "extra == 'dev'" },
-    { name = "scipy" },
+    { name = "scipy", specifier = ">=1.9.2" },
     { name = "upsetplot", marker = "extra == 'dev'" },
-    { name = "upsetplot", marker = "extra == 'upset'" },
+    { name = "upsetplot", marker = "extra == 'upset'", specifier = ">=0.8" },
 ]
 provides-extras = ["interactive", "anndata", "upset", "dev", "docs"]
 
