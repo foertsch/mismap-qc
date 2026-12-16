@@ -31,7 +31,7 @@ jobs:
         # #51. What differs on macOS (fonts, backends) does not depend on the
         # Python version, so one job covers it.
         os: ["ubuntu-latest"]
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         include: ${{ github.event_name == 'schedule' && fromJSON('[]') || fromJSON('[{"os":"macos-latest","python-version":"3.14"}]') }}
 
     steps:
