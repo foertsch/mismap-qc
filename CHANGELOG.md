@@ -196,6 +196,13 @@ All notable changes to mismap-qc. Format roughly follows
     column for `missing_upset()` that never existed, and missed
     `detection_waterfall()`'s `group` column. A test compares it with the
     schema registry.
+- **Documentation drift** ([#43](https://github.com/foertsch/mismap-qc/issues/43)).
+  `docs/contributing.md` now lists mypy with ruff and pytest, at the pinned
+  versions CI uses. The CPTAC notebook printed the report summary twice and
+  described outliers as `z > 2.5`; it now prints the one-line repr and then the
+  summary, and states the actual rule (robust z-score above 3.5 and at least 10
+  points above the group median). The old `test_pretty_missing.ipynb`, which
+  called the removed `sort_genes=`, is gone.
 
 ## [0.4.2] - 2026-10-28
 
