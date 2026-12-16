@@ -870,10 +870,14 @@ def missing_matrix_html(
             hoverinfo="text",
         ), row=idx + 1, col=1)
 
+        # The level name as the strip's one tick label, level with the
+        # feature labels. As a vertical axis title it did not fit a strip this
+        # thin and ran into the row labels below.
         fig.update_yaxes(
-            title_text=level_names[idx] if idx < len(level_names) else "",
-            title_font={"size": 11},
-            showticklabels=False, row=idx + 1, col=1,
+            tickmode="array", tickvals=[0],
+            ticktext=[level_names[idx] if idx < len(level_names) else ""],
+            tickfont={"size": 11}, showticklabels=True, ticks="",
+            row=idx + 1, col=1,
         )
 
     # -- main heatmap -------------------------------------------------------
@@ -928,9 +932,10 @@ def missing_matrix_html(
             range=[0, 1.05], tickformat=".0%",
             row=spark_row, col=1,
         )
+        # The sparkline is the bottom row, so the sample labels go here.
         fig.update_xaxes(
             range=[-0.5, n_samples - 0.5],
-            showticklabels=False,
+            showticklabels=True, automargin=True,
             title_text="Samples", title_font={"size": 11},
             row=spark_row, col=1,
         )

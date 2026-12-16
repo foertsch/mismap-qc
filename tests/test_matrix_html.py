@@ -148,3 +148,24 @@ def test_row_labels_follow_the_static_matrix_limit(n_features, shown):
     axis = layout[_matrix(data)["yaxis"].replace("y", "yaxis")]
     assert axis["showticklabels"] is shown
     assert axis["ticktext"][:2] == ["F0", "F1"]
+
+
+def test_below_completeness_keeps_the_sample_labels():
+    """The sparkline row is the bottom axis, so the sample labels belong there.
+    It hid its tick labels, and no sample label showed anywhere."""
+    data, layout = _figure(missing_matrix_html(_repeated_labels_df(), cluster_samples=False))
+    (spark,) = [t for t in data if t["type"] == "scatter"]
+    axis = layout[spark["xaxis"].replace("x", "xaxis")]
+    assert axis.get("showticklabels", True) is True
+    assert axis["ticktext"] == [f"rep{r}" for r in range(5)] * 2
+
+
+def test_annotation_strip_names_its_level_beside_the_strip():
+    """The level name was a vertical axis title in a strip 2% of the figure
+    tall, so it ran into the row labels. It is the strip's one tick label now."""
+    data, layout = _figure(missing_matrix_html(_repeated_labels_df()))
+    strip = next(t for t in data if t["type"] == "heatmap" and t is not _matrix(data))
+    axis = layout[strip["yaxis"].replace("y", "yaxis")]
+    assert axis["ticktext"] == ["condition"]
+    assert axis.get("showticklabels", True) is True
+    assert not axis.get("title", {}).get("text")

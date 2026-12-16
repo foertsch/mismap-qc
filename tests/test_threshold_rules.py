@@ -529,6 +529,24 @@ def test_one_sample_with_no_detections_does_not_blank_the_mechanism_test():
     assert row["missing_rate"] == pytest.approx(4 / 8)
 
 
+@pytest.mark.parametrize("entry", ["qc", "missing_mechanism"])
+def test_empty_sample_warning_points_at_the_caller(entry):
+    """qc() and missing_mechanism() reach the warning through different numbers
+    of internal frames; a fixed stacklevel=2 pointed inside the package."""
+    import matplotlib.pyplot as plt
+
+    from mismap_qc import missing_mechanism
+
+    df = mechanism_data()
+    df["empty"] = nan
+    call = {"qc": lambda: qc(df), "missing_mechanism": lambda: missing_mechanism(df)}[entry]
+    with pytest.warns(UserWarning, match="no detected values") as record:
+        call()
+    plt.close("all")
+    (w,) = [r for r in record if "no detected values" in str(r.message)]
+    assert w.filename == __file__
+
+
 def test_stricter_alpha_marks_more_designs_insufficient():
     """Four against four reaches 1/70 = 0.014: significant at alpha 0.05, but
     unreachable at alpha 0.01, where it becomes INSUFFICIENT."""
