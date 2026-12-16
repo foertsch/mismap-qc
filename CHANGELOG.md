@@ -146,6 +146,13 @@ All notable changes to mismap-qc. Format roughly follows
     title-margin layout the other plots got in #26.
   - `completeness_bars()` raises `ValueError` for an `orientation` other than
     `"horizontal"` or `"vertical"`, as `completeness_violin()` already did.
+- The warning about samples with no detected values (from the mechanism test)
+  points at the caller's line. It pointed inside mismap_qc, at a different
+  line for `qc()` and `missing_mechanism()`.
+- `missing_matrix_html()` shows the sample labels under the completeness
+  sparkline in `completeness="below"` mode, where none showed, and names each
+  annotation strip beside it instead of in a vertical title that ran into the
+  row labels.
 
 ## [0.4.2] - 2026-10-28
 

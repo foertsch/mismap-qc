@@ -11,6 +11,8 @@ from math import comb
 import numpy as np
 import pandas as pd
 
+from ._core import _stacklevel_outside_package
+
 
 def _resolve_group_labels(df: pd.DataFrame, group_level):
     """Return (level_index, group_array) or (None, None) when group_level is None."""
@@ -153,7 +155,7 @@ def _classify_mechanism(df: pd.DataFrame, *, min_present: int = 3, alpha: float 
             f"{n_empty} sample(s) have no detected values and were left out of "
             "the missingness-mechanism test.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=_stacklevel_outside_package(),
         )
     rows = []
     for feature, vals in df.iterrows():
