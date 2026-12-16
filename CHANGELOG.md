@@ -50,6 +50,11 @@ All notable changes to mismap-qc. Format roughly follows
   2026-11-30). Unclaimed jobs are cancelled, which marked the whole run, and the
   README's test badge, as failed while every job that ran passed. Pull requests
   and pushes to `main` still test on Linux and macOS.
+- **CI tests macOS on one Python version.** Pull requests and pushes ran every
+  Python version on macOS too, and runner shortages kept cancelling those jobs
+  (#48, #49, #51). Linux runs every version; macOS runs Python 3.14. The test
+  workflow's token is read-only (`permissions: contents: read`), from
+  [#44](https://github.com/foertsch/mismap-qc/issues/44).
 
 - **`detection_waterfall(return_data=True)` has a `group` column** ([#42](https://github.com/foertsch/mismap-qc/issues/42)).
   With `group_level=` the plot draws one curve per group, but the table held
