@@ -123,6 +123,30 @@ def test_missing_upset_emits_no_upstream_pandas_warnings():
     plt.close("all")
 
 
+def test_pandas4_warning_from_upsetplot_is_suppressed(monkeypatch):
+    """pandas 3.1's Pandas4Warning only exists on new pandas, so this stands in
+    a warning class for it and has upsetplot emit one. It must not reach the
+    caller, on any pandas version."""
+    import mismap_qc.plots
+
+    class FakePandas4Warning(DeprecationWarning):
+        pass
+
+    real = upsetplot.from_memberships
+
+    def noisy(*args, **kwargs):
+        warnings.warn("The inplace keyword is deprecated", FakePandas4Warning, stacklevel=2)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(mismap_qc.plots, "_PANDAS4_WARNING", FakePandas4Warning)
+    monkeypatch.setattr(upsetplot, "from_memberships", noisy)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        missing_upset(make_flat_df())
+    plt.close("all")
+    assert not [w for w in caught if issubclass(w.category, FakePandas4Warning)]
+
+
 # --- pandas 3 workaround for upsetplot's matrix ------------------------------
 
 
