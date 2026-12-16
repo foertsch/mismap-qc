@@ -57,7 +57,8 @@ New public names get re-exported in `mismap_qc/__init__.py`.
 Read `CLAUDE.md` for the full set. The ones that matter most:
 
 - `df` is always the first parameter, features as rows and samples as columns, `NaN` meaning missing.
-- Everything after `df` is keyword-only.
+- Everything after `df` is keyword-only. A required second argument, such as
+  `group_level` in `completeness_bars()`, may stay positional.
 - Include a `feature_type` parameter on anything that labels features, and get label text from `_get_feature_labels()`. Do not hardcode "gene" or "protein".
 - Plot functions whose result is tabular support `return_data=True`, returning `(Figure, DataFrame)` with the schema registered in `_RETURN_DATA_SCHEMAS` and covered by `tests/test_return_data_schemas.py`. `missing_mechanism()` always returns the pair; `missing_abundance_density()` and `missing_matrix_html()` have no tabular result.
 - Do not break the public API without a deprecation warning first.

@@ -22,6 +22,7 @@ from ._core import (
     _assign_colors,
     _clean_ax,
     _get_feature_labels,
+    _keyword_only_after_df,
     _resolve_color_overrides,
 )
 from .stats import _classify_mechanism, _comissing_matrix, _upset_intersections
@@ -1766,6 +1767,7 @@ def completeness_violin(
 @overload
 def detection_waterfall(
     df: pd.DataFrame,
+    *,
     thresholds: list[float] | None = None,
     group_level: int | str | None = None,
     feature_type: str = "PROT",
@@ -1783,6 +1785,7 @@ def detection_waterfall(
 @overload
 def detection_waterfall(
     df: pd.DataFrame,
+    *,
     thresholds: list[float] | None = None,
     group_level: int | str | None = None,
     feature_type: str = "PROT",
@@ -1793,7 +1796,6 @@ def detection_waterfall(
     fontsize: int = 10,
     save: str | None = None,
     dpi: int = 150,
-    *,
     return_data: Literal[True],
 ) -> tuple[plt.Figure, pd.DataFrame]: ...
 
@@ -1801,6 +1803,7 @@ def detection_waterfall(
 @overload
 def detection_waterfall(
     df: pd.DataFrame,
+    *,
     thresholds: list[float] | None = None,
     group_level: int | str | None = None,
     feature_type: str = "PROT",
@@ -1815,8 +1818,13 @@ def detection_waterfall(
 ) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
 
 
+@_keyword_only_after_df(
+    "thresholds", "group_level", "feature_type", "color", "title", "subtitle",
+    "figsize", "fontsize", "save", "dpi", "return_data",
+)
 def detection_waterfall(
     df: pd.DataFrame,
+    *,
     thresholds: list[float] | None = None,
     group_level: int | str | None = None,
     feature_type: str = "PROT",
@@ -1987,6 +1995,7 @@ def detection_waterfall(
 @overload
 def missing_runorder(
     df: pd.DataFrame,
+    *,
     run_order: list | pd.Series | np.ndarray | None = None,
     group_level: int | str | None = None,
     smooth: bool = True,
@@ -2004,6 +2013,7 @@ def missing_runorder(
 @overload
 def missing_runorder(
     df: pd.DataFrame,
+    *,
     run_order: list | pd.Series | np.ndarray | None = None,
     group_level: int | str | None = None,
     smooth: bool = True,
@@ -2014,7 +2024,6 @@ def missing_runorder(
     fontsize: int = 10,
     save: str | None = None,
     dpi: int = 150,
-    *,
     return_data: Literal[True],
 ) -> tuple[plt.Figure, pd.DataFrame]: ...
 
@@ -2022,6 +2031,7 @@ def missing_runorder(
 @overload
 def missing_runorder(
     df: pd.DataFrame,
+    *,
     run_order: list | pd.Series | np.ndarray | None = None,
     group_level: int | str | None = None,
     smooth: bool = True,
@@ -2036,8 +2046,13 @@ def missing_runorder(
 ) -> plt.Figure | tuple[plt.Figure, pd.DataFrame]: ...
 
 
+@_keyword_only_after_df(
+    "run_order", "group_level", "smooth", "smooth_window", "title", "subtitle",
+    "figsize", "fontsize", "save", "dpi", "return_data",
+)
 def missing_runorder(
     df: pd.DataFrame,
+    *,
     run_order: list | pd.Series | np.ndarray | None = None,
     group_level: int | str | None = None,
     smooth: bool = True,
