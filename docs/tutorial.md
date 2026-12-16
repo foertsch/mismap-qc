@@ -25,7 +25,7 @@ For a quick look with no download, the repository ships a generator:
 uv run make_toy_data.py
 ```
 
-That writes `data/toy_rnaseq.csv`: 80 genes by 30 samples with structured missingness across six groups. `demo.py` renders the full plot set from it:
+That writes `mismap_qc/data/toy_rnaseq.csv`, the dataset `mismap_qc.load_example()` returns: 80 genes by 30 samples with structured missingness across six groups. `demo.py` renders the full plot set from it:
 
 ```bash
 uv run demo.py

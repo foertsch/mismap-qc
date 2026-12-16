@@ -26,37 +26,41 @@ AnnData input, `[upset]` for `missing_upset()` (upsetplot).
 
 ## Quick start
 
-```python
-import pandas as pd
-from mismap_qc import qc, assert_qc
+The quickstart runs as written on the toy dataset that ships with the package.
 
-df = pd.read_csv("proteomics.tsv", sep="\t", index_col=0)
+```python
+from mismap_qc import assert_qc, load_example, qc
+
+df = load_example()  # 80 genes x 30 samples, three column levels
 
 # 1. Inspect: full QC report in one call
-report = qc(df, group_level="condition")
-print(report)
-# MismapReport(n=8412x96, 3 outliers, 412 MNAR proteins, passed=True)
+report = qc(df, group_level="Medium_Condition", feature_type="GENE")
+print(repr(report))
+# MismapReport(n=80x30, 0 outliers, 4 MNAR genes, passed=True)
 
 # 2. Drill in on anything flagged (the report holds pandas DataFrames)
 report.sample_outliers.query("flagged")
 report.feature_mechanism.query("mechanism == 'MNAR'")
 
 # 3. Gate a pipeline (raises MismapQCFailure on rule violation)
-assert_qc(df, thresholds={
-    "min_sample_completeness": 0.60,
+assert_qc(df, group_level="Medium_Condition", thresholds={
+    "min_sample_completeness": 0.50,
     "max_mnar_fraction": 0.30,
     "max_sample_outliers": 3,
 })
 ```
 
-For a human-readable multi-section summary instead of the one-line repr:
+`repr(report)`, which a notebook shows, is the one line above. `print(report)` prints the multi-section summary:
 
 ```python
-print(report.summary())
+print(report)
 ```
+
+For your own data, read a features x samples table with one header row per column level, for example `pd.read_csv("proteomics.tsv", sep="\t", index_col=0, header=[0, 1])`, and pass the level that holds the groups as `group_level`.
 
 Starting from an AnnData object:
 
+<!-- not run: needs an AnnData object of your own -->
 ```python
 from mismap_qc import from_anndata, qc
 df = from_anndata(adata, obs_levels=["batch", "condition"])
@@ -67,7 +71,7 @@ Seven of the ten plot functions pair with their underlying numbers through `retu
 
 ```python
 from mismap_qc import detection_waterfall
-fig, table = detection_waterfall(df, return_data=True)
+fig, table = detection_waterfall(df, group_level="Medium_Condition", return_data=True)
 # table: feature, group, detection_rate, rank
 ```
 
@@ -147,7 +151,7 @@ fig = missing_matrix(df, split_by="Medium_Condition", annotation_levels=[0])
 
 - **[CPTAC Lung Adenocarcinoma proteomics](examples/cptac_proteomics.ipynb)**: real-world tutorial on public CPTAC LUAD data (~100 tumour/normal samples). Shows how missingness clusters by tumour/normal status.
 - **Demo script:** `uv run demo.py` renders the full plot set. It declares its dependencies inline ([PEP 723](https://peps.python.org/pep-0723/)), so no virtual environment is needed.
-- **Toy data:** `uv run make_toy_data.py` writes `data/toy_rnaseq.csv`, 80 genes x 30 samples with structured missingness across six groups (Fresh/Conditioned x SF/FBS/AS).
+- **Toy data:** `mismap_qc.load_example()` returns the bundled toy dataset, 80 genes x 30 samples with structured missingness across six groups (Fresh/Conditioned x SF/FBS/AS). `uv run make_toy_data.py` regenerates it.
 
 ## Contributing
 

@@ -9,7 +9,8 @@
 Generate a toy RNA-Seq dataset with structured missingness for testing
 the mismap_qc visualization.
 
-Output: data/toy_rnaseq.csv (MultiIndex columns preserved via header rows)
+Output: mismap_qc/data/toy_rnaseq.csv (MultiIndex columns preserved via header
+rows), the file mismap_qc.load_example() reads.
 """
 from pathlib import Path
 
@@ -80,10 +81,10 @@ def make_toy_data(seed: int = 42) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    out_dir = Path(__file__).parent / "data"
+    out_dir = Path(__file__).parent / "mismap_qc" / "data"
     out_dir.mkdir(exist_ok=True)
 
     df = make_toy_data()
     df.to_csv(out_dir / "toy_rnaseq.csv")
-    print(f"Wrote {df.shape[0]} genes x {df.shape[1]} samples to data/toy_rnaseq.csv")
+    print(f"Wrote {df.shape[0]} genes x {df.shape[1]} samples to mismap_qc/data/toy_rnaseq.csv")
     print(f"Overall missingness: {df.isnull().sum().sum() / df.size:.1%}")

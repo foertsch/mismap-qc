@@ -13,6 +13,9 @@ All notable changes to mismap-qc. Format roughly follows
   annotations. The seven plots with `return_data` have `@overload`s: a typed
   caller gets `Figure` by default and `tuple[Figure, DataFrame]` with
   `return_data=True`, without narrowing the union by hand.
+- **`load_example()`** ([#43](https://github.com/foertsch/mismap-qc/issues/43)) returns the bundled toy
+  dataset, 80 genes x 30 samples with a three-level column index. The CSV moved
+  from `data/` into the package, so it ships with every install.
 
 ### Changed
 
@@ -171,6 +174,13 @@ All notable changes to mismap-qc. Format roughly follows
   sparkline in `completeness="below"` mode, where none showed, and names each
   annotation strip beside it instead of in a vertical title that ran into the
   row labels.
+- **The quickstart runs as written** ([#43](https://github.com/foertsch/mismap-qc/issues/43)).
+  The README and `docs/quickstart.md` read a `proteomics.tsv` that does not
+  exist, into flat columns, then called `qc(df, group_level="condition")`,
+  which raises on flat columns. They also showed the one-line repr as the
+  output of `print(report)`, which prints the full summary. Both now run on
+  `load_example()`, show the repr through `print(repr(report))`, and a test
+  executes every example in them and checks the shown output.
 
 ## [0.4.2] - 2026-10-28
 
